@@ -54,7 +54,7 @@ export const OverdueView = ({ tasks, searchQuery, ...actions }: Props) => {
       <div className="view-enter">
         <EmptyState
           icon={ShieldCheck}
-          tone="var(--green)"
+          tone="var(--primary)"
           title={searchQuery ? 'No overdue tasks match' : "You're on top of things"}
           description={searchQuery ? `Nothing overdue mentions “${searchQuery}”.` : 'No deadlines have slipped. When one does, it shows up here with a quick way to reschedule.'}
         />

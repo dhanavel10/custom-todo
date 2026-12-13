@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Menu as MenuIcon, Moon, Plus, Search, Settings, Sun, Sparkles, X, type LucideIcon } from 'lucide-react';
+import { Bell, Menu as MenuIcon, Moon, Plus, Search, Sun, Sparkles, X, type LucideIcon } from 'lucide-react';
+import type { User } from '../../types';
 import { Button, IconButton, Kbd, SearchField, isMac } from '../ui';
 
 interface TopbarProps {
@@ -18,6 +19,7 @@ interface TopbarProps {
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onOpenMobileNav: () => void;
+  user?: User | null;
 }
 
 export const Topbar = ({
@@ -35,11 +37,20 @@ export const Topbar = ({
   theme,
   onToggleTheme,
   onOpenSettings,
-  onOpenMobileNav
+  onOpenMobileNav,
+  user
 }: TopbarProps) => {
   const [mobileSearch, setMobileSearch] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
+
+  const name = user?.displayName || user?.email || '';
+  const initials = name
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join('');
 
   // "/" focuses search (when not typing somewhere else)
   useEffect(() => {
@@ -98,12 +109,21 @@ export const Topbar = ({
         <div className="topbar-icons">
           <IconButton icon={Bell} label="Notifications" badge={unreadCount > 0} onClick={onOpenNotifications} />
           <IconButton className="theme-toggle" icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={onToggleTheme} />
-          <IconButton className="hide-sm" icon={Settings} label="Settings" onClick={onOpenSettings} />
         </div>
 
         <Button variant="primary" icon={Plus} className="add-task-btn" onClick={onAddTask} aria-label="Add task">
           <span className="hide-sm">Add task</span>
         </Button>
+
+        {user && (
+          <button type="button" className="topbar-profile" onClick={onOpenSettings} title={user.email || user.displayName || 'Account settings'}>
+            <span className="avatar">{initials || '·'}</span>
+            <div className="topbar-profile-text hide-sm">
+              <span className="topbar-profile-name">{user.displayName || 'Your workspace'}</span>
+              {user.email && <span className="topbar-profile-email">{user.email}</span>}
+            </div>
+          </button>
+        )}
       </div>
 
       {mobileSearch && showSearch && (

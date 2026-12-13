@@ -155,6 +155,8 @@ export interface PlanItem {
   missedAt: string | null;
   completedAt: string | null;
   rescheduleCount: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface PlanSummary {
@@ -162,6 +164,7 @@ export interface PlanSummary {
   title: string;
   description: string | null;
   createdAt: string;
+  updatedAt?: string;
   totalItems: number;
   completedItems: number;
   missedItems: number;
@@ -182,4 +185,21 @@ export interface NewPlanItem {
   dayNumber: number;
   scheduledAt: string;
   durationMinutes?: number;
+}
+
+export interface CsvFileSummary {
+  id: string;
+  userId: string;
+  name: string;
+  description: string | null;
+  headers: string[];
+  rowCount: number;
+  colCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CsvFile extends CsvFileSummary {
+  rows: string[][];
+  content: string;
 }

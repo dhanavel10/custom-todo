@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Download, Moon, Sun, Monitor, User as UserIcon, BellRing, Palette, Database, Sunrise, Sunset, Settings as SettingsIcon, Check, type LucideIcon } from 'lucide-react';
-import { api } from '../../lib/api';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Download, KeyRound, Moon, Sun, Monitor, User as UserIcon, BellRing, Palette, Database, Sunrise, Sunset, Settings as SettingsIcon, Check, type LucideIcon } from 'lucide-react';
+import { api, triggerBlobDownload } from '../../lib/api';
 import type { User, UserPreferences, PreferencesUpdate } from '../../types';
 import { Button, Dialog, Segmented, Switch } from '../ui';
 import './Settings.css';
@@ -49,6 +49,10 @@ export const SettingsModal = ({ user, preferences, isOpen, onClose, onUpdatePref
   const [inApp, setInApp] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [credIdentifier, setCredIdentifier] = useState('');
+  const [credPassword, setCredPassword] = useState('');
+  const [credExporting, setCredExporting] = useState(false);
+  const [credStatus, setCredStatus] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const handleExport = async () => {
@@ -56,14 +60,7 @@ export const SettingsModal = ({ user, preferences, isOpen, onClose, onUpdatePref
     setError('');
     try {
       const blob = await api.user.exportData();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `productivity-inbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(blob, `productivity-inbox-backup-${new Date().toISOString().slice(0, 10)}.json`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed');
     } finally {
@@ -71,10 +68,37 @@ export const SettingsModal = ({ user, preferences, isOpen, onClose, onUpdatePref
     }
   };
 
+  const handleCredentialExport = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setCredStatus(null);
+    if (!credIdentifier.trim() || !credPassword) {
+      setError('Enter both username/email and password to export.');
+      return;
+    }
+    setCredExporting(true);
+    try {
+      const { blob, filename } = await api.auth.exportWithCredentials({
+        identifier: credIdentifier.trim(),
+        password: credPassword
+      });
+      triggerBlobDownload(blob, filename);
+      setCredPassword('');
+      setCredStatus(`Exported ${filename}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setCredExporting(false);
+    }
+  };
+
   // Load the latest values each time the dialog opens
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setCredStatus(null);
+    setCredPassword('');
+    setCredIdentifier(user?.username || user?.email || '');
     setDisplayName(user?.displayName || '');
     setTimeZone(user?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     setMorningEnabled(Boolean(preferences?.daily_review_morning_enabled ?? 1));
@@ -263,19 +287,65 @@ export const SettingsModal = ({ user, preferences, isOpen, onClose, onUpdatePref
           {section === 'data' && (
             <>
               <h3 className="settings-h">Export & backup</h3>
-              <p className="settings-p">Download everything — tasks, notes, captures and reminders — as a JSON file.</p>
+              <p className="settings-p">Download everything — tasks, notes, captures, plans and reminders — as a JSON file.</p>
               <div className="setting-row">
                 <span className="setting-icon">
                   <Database />
                 </span>
                 <div className="setting-text">
                   <b>Full backup</b>
-                  <span>JSON export of your SQLite data</span>
+                  <span>JSON export for your current session</span>
                 </div>
                 <Button size="sm" variant="secondary" icon={Download} loading={exporting} onClick={handleExport}>
                   Export
                 </Button>
               </div>
+
+              <h3 className="settings-h" style={{ marginTop: 26 }}>
+                Export with login credentials
+              </h3>
+              <p className="settings-p">Verify a specific username or email and password to download that account&apos;s data.</p>
+              <form onSubmit={handleCredentialExport} className="settings-cred-export">
+                <div className="field">
+                  <label className="field-label" htmlFor="export-cred-id">
+                    Username or email
+                  </label>
+                  <input
+                    id="export-cred-id"
+                    className="input"
+                    value={credIdentifier}
+                    onChange={(e) => setCredIdentifier(e.target.value)}
+                    placeholder="username or you@example.com"
+                    autoComplete="username"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="export-cred-pass">
+                    Password
+                  </label>
+                  <input
+                    id="export-cred-pass"
+                    type="password"
+                    className="input"
+                    value={credPassword}
+                    onChange={(e) => setCredPassword(e.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                  />
+                </div>
+                <div className="setting-row" style={{ marginTop: 12 }}>
+                  <span className="setting-icon">
+                    <KeyRound />
+                  </span>
+                  <div className="setting-text">
+                    <b>Verified account export</b>
+                    <span>{credStatus || 'Downloads a JSON backup without changing your session'}</span>
+                  </div>
+                  <Button type="submit" size="sm" variant="secondary" icon={Download} loading={credExporting}>
+                    Verify &amp; export
+                  </Button>
+                </div>
+              </form>
             </>
           )}
         </div>

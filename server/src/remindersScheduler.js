@@ -55,54 +55,7 @@ export async function processPendingReminders() {
 }
 
 export async function processPlanItems() {
-  try {
-    const nowDate = new Date();
-    const now = nowDate.toISOString();
-
-    // Time to do it
-    const due = await db.prepare(`
-      SELECT i.*, p.title AS plan_title FROM plan_items i
-      JOIN plans p ON p.id = i.plan_id
-      WHERE i.status = 'PENDING' AND i.reminded_at IS NULL AND i.scheduled_at <= ?
-    `).all(now);
-
-    for (const item of due) {
-      await db.prepare(`
-        INSERT INTO notifications (id, user_id, title, body, created_at)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(
-        randomUUID(), item.user_id,
-        `Study time: ${item.title}`,
-        `${item.plan_title} · Day ${item.day_number}. It's time for "${item.title}". Open Study Plans to mark it complete when you're done.`,
-        now
-      );
-      await db.prepare('UPDATE plan_items SET reminded_at = ? WHERE id = ?').run(now, item.id);
-    }
-
-    // Not completed in time -> MISSED
-    const cutoff = new Date(nowDate.getTime() - PLAN_GRACE_MINUTES * 60000).toISOString();
-    const late = await db.prepare(`
-      SELECT i.*, p.title AS plan_title FROM plan_items i
-      JOIN plans p ON p.id = i.plan_id
-      WHERE i.status = 'PENDING' AND i.scheduled_at <= ?
-    `).all(cutoff);
-
-    for (const item of late) {
-      await db.prepare("UPDATE plan_items SET status = 'MISSED', missed_at = ?, updated_at = ? WHERE id = ?")
-        .run(now, now, item.id);
-      await db.prepare(`
-        INSERT INTO notifications (id, user_id, title, body, created_at)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(
-        randomUUID(), item.user_id,
-        `Not completed: ${item.title}`,
-        `You didn't mark "${item.title}" (${item.plan_title}, Day ${item.day_number}) as done. Pick a new time for it in Study Plans.`,
-        now
-      );
-    }
-  } catch (err) {
-    console.error('Error processing plan items:', err);
-  }
+  // Study plans are unscheduled topic/concept lists; no automatic missed/reminder processing.
 }
 
 export async function processDailyReviews() {

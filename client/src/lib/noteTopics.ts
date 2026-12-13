@@ -1,7 +1,7 @@
 import { BookOpen, Briefcase, Code2, Feather, Heart, Lightbulb, Tag, Wallet, type LucideIcon } from 'lucide-react';
 import type { Note } from '../types';
 
-export type TopicTone = 'primary' | 'teal' | 'amber' | 'coral' | 'green' | 'slate';
+export type TopicTone = 'primary' | 'sky' | 'amber' | 'coral' | 'indigo' | 'slate';
 
 export interface SuperTopicDef {
   name: string;
@@ -27,7 +27,7 @@ export const SUPER_TOPICS: SuperTopicDef[] = [
   {
     name: 'Work & Projects',
     icon: Briefcase,
-    tone: 'teal',
+    tone: 'sky',
     keywords: [
       'meeting', 'standup', 'sync', 'team', 'client', 'project', 'roadmap', 'sprint', 'deadline',
       'deliverable', 'milestone', 'review', 'retro', 'proposal', 'deck', 'presentation', 'stakeholder',
@@ -58,7 +58,7 @@ export const SUPER_TOPICS: SuperTopicDef[] = [
   {
     name: 'Personal & Life',
     icon: Heart,
-    tone: 'green',
+    tone: 'indigo',
     keywords: [
       'personal', 'life', 'health', 'fitness', 'workout', 'gym', 'meal', 'recipe', 'cook', 'travel',
       'trip', 'vacation', 'flight', 'hotel', 'packing', 'home', 'family', 'friend', 'gift', 'birthday',
@@ -78,7 +78,7 @@ export const SUPER_TOPICS: SuperTopicDef[] = [
 ];
 
 const TOPIC_MAP = new Map(SUPER_TOPICS.map((t) => [t.name.toLowerCase(), t]));
-const CUSTOM_TONES: TopicTone[] = ['primary', 'teal', 'amber', 'coral', 'green', 'slate'];
+const CUSTOM_TONES: TopicTone[] = ['primary', 'sky', 'amber', 'coral', 'indigo', 'slate'];
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -199,4 +199,18 @@ export function groupNotesByTopic(notes: Note[]): NoteTopicGroup[] {
     meta: getTopicMeta(topic),
     notes: groupNotes
   }));
+}
+
+/** Returns unique user-created custom topics across notes, sorted alphabetically. */
+export function getCustomTopics(notes: Note[]): string[] {
+  const builtIn = new Set([GENERAL_TOPIC.toLowerCase(), ...SUPER_TOPICS.map((t) => t.name.toLowerCase())]);
+  const seen = new Map<string, string>();
+  for (const n of notes) {
+    const t = n.topic?.trim();
+    if (!t) continue;
+    const key = t.toLowerCase();
+    if (builtIn.has(key)) continue;
+    if (!seen.has(key)) seen.set(key, t);
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
 }

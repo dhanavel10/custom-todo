@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pin, Archive, ArchiveRestore, Trash2, ArrowLeft, ListTodo, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Link2, Eye, PenLine, Check, CloudOff, Sparkles, X, type LucideIcon } from 'lucide-react';
+import { Pin, Archive, ArchiveRestore, Trash2, ArrowLeft, ListTodo, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Link2, Eye, PenLine, Check, CloudOff, Sparkles, Tag, X, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatRelativeDate } from '../../lib/date';
 import { renderMarkdown } from '../../lib/markdown';
@@ -10,6 +10,7 @@ import './Notes.css';
 
 interface NoteEditorProps {
   note: Note | null;
+  customTopics?: string[];
   onUpdateNote: (note: Note) => void;
   onDeleteNote: (id: string) => void;
   onConvertToTask: (task: Task) => void;
@@ -37,7 +38,7 @@ const FORMATS: FormatAction[] = [
   { icon: Link2, label: 'Link', apply: (s) => ({ text: `[${s || 'text'}](https://)`, select: [(s || 'text').length + 3, (s || 'text').length + 11] }) }
 ];
 
-export const NoteEditor = ({ note, onUpdateNote, onDeleteNote, onConvertToTask, onClose }: NoteEditorProps) => {
+export const NoteEditor = ({ note, customTopics = [], onUpdateNote, onDeleteNote, onConvertToTask, onClose }: NoteEditorProps) => {
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -337,6 +338,26 @@ export const NoteEditor = ({ note, onUpdateNote, onDeleteNote, onConvertToTask, 
                         </button>
                       );
                     })}
+                    {customTopics.length > 0 && (
+                      <>
+                        <div className="note-topic-sep" />
+                        {customTopics.map((ct) => {
+                          const active = !resolvedTopic.isAuto && resolvedTopic.topic === ct;
+                          return (
+                            <button
+                              key={ct}
+                              type="button"
+                              className={`note-topic-option ${active ? 'is-active' : ''}`}
+                              onClick={() => void setNoteTopic(ct)}
+                            >
+                              <Tag size={13} />
+                              <span>{ct}</span>
+                              {active && <Check size={13} className="note-topic-check" />}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
                   </div>
                   <form
                     className="note-topic-custom"

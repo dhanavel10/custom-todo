@@ -38,10 +38,10 @@
 .palette-progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, transparent, var(--primary), transparent); animation: progress-slide 1.1s var(--ease-in-out) infinite; }
 @keyframes progress-slide { from { left: -35%; } to { left: 100%; } }
 
-.palette-result { display: flex; align-items: center; gap: 12px; margin: 10px 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--green-soft); animation: rise-in 240ms var(--ease-out); }
+.palette-result { display: flex; align-items: center; gap: 12px; margin: 10px 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--primary-soft); animation: rise-in 240ms var(--ease-out); }
 .palette-result.is-error { background: var(--coral-soft); color: var(--coral); }
 .palette-result-icon { width: 18px; height: 18px; flex-shrink: 0; }
-.palette-result-check { width: 26px; height: 26px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; flex-shrink: 0; animation: check-pop 0.35s var(--ease-spring); }
+.palette-result-check { width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; flex-shrink: 0; animation: check-pop 0.35s var(--ease-spring); }
 .palette-result-check svg { width: 14px; height: 14px; }
 .palette-result-check.inbox { background: var(--primary); }
 .palette-result-check.sm { width: 20px; height: 20px; }

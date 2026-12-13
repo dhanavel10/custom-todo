@@ -494,6 +494,64 @@ class ApiService {
     await _post('/api/v1/notifications/read-all', {});
   }
 
+  // --- Data Export ---
+  Map<String, dynamic> _parseExportResponse(http.Response res) {
+    if (res.statusCode == 200) {
+      final disposition = res.headers['content-disposition'] ?? '';
+      final match = RegExp(r'filename="?([^"]+)"?', caseSensitive: false).firstMatch(disposition);
+      final fallback = 'productivity-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json';
+      return {
+        'success': true,
+        'json': res.body,
+        'filename': match?.group(1) ?? fallback,
+      };
+    }
+
+    String errorMsg = 'Export failed (${res.statusCode})';
+    try {
+      final data = jsonDecode(res.body);
+      if (data is Map<String, dynamic>) {
+        errorMsg = (data['error']?['message'] ?? data['message'] ?? errorMsg).toString();
+      }
+    } catch (_) {}
+    return {'success': false, 'message': errorMsg};
+  }
+
+  /// Downloads the full JSON backup for the currently authenticated user.
+  Future<Map<String, dynamic>> exportData() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$_baseUrl/api/v1/me/me/export'), headers: _headers())
+          .timeout(const Duration(seconds: 15));
+      _handleUnauthorized(res);
+      return _parseExportResponse(res);
+    } catch (_) {
+      return {'success': false, 'message': 'Network error while exporting data.'};
+    }
+  }
+
+  /// Verifies specific login credentials and downloads that account's JSON backup.
+  Future<Map<String, dynamic>> exportWithCredentials({
+    required String identifier,
+    required String password,
+  }) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/v1/auth/export'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'identifier': identifier.trim(),
+              'password': password,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      return _parseExportResponse(res);
+    } catch (_) {
+      return {'success': false, 'message': 'Network error while exporting data.'};
+    }
+  }
+
   // --- AI Status ---
   Future<AIStatus> getAIStatus() async {
     try {

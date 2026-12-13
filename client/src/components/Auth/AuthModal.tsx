@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Lock, Mail, User as UserIcon, AtSign, AlertCircle, X, ArrowRight, Check, ShieldCheck } from 'lucide-react';
-import { api, setAuthToken } from '../../lib/api';
+import { Lock, Mail, User as UserIcon, AtSign, AlertCircle, X, ArrowRight, Check, ShieldCheck, Download } from 'lucide-react';
+import { api, setAuthToken, triggerBlobDownload } from '../../lib/api';
 import { QUADRANTS } from '../../lib/quadrants';
 import type { User, UserPreferences } from '../../types';
 import { Button, IconButton, Segmented, useExitTransition, useLayer } from '../ui';
@@ -25,13 +25,14 @@ declare global {
 export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: AuthModalProps) => {
   const { mounted, closing } = useExitTransition(isOpen, 220);
   useLayer(isOpen && canDismiss, onClose);
-  const [mode, setMode] = useState<'signin' | 'register'>('signin');
+  const [mode, setMode] = useState<'signin' | 'register' | 'export'>('signin');
   const [identifier, setIdentifier] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [googleClientId, setGoogleClientId] = useState<string>('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -106,11 +107,15 @@ export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: Aut
   }, [googleClientId, isOpen, mode]);
 
   useEffect(() => {
-    if (isOpen) setError(null);
+    if (isOpen) {
+      setError(null);
+      setNotice(null);
+    }
   }, [isOpen]);
 
   if (!mounted) return null;
   const isRegister = mode === 'register';
+  const isExport = mode === 'export';
 
   const handleGoogleCredentialResponse = async (response: any) => {
     if (!response?.credential) return;
@@ -142,6 +147,25 @@ export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: Aut
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
+
+    if (isExport) {
+      setIsLoading(true);
+      try {
+        const { blob, filename } = await api.auth.exportWithCredentials({
+          identifier: identifier.trim(),
+          password
+        });
+        triggerBlobDownload(blob, filename);
+        setPassword('');
+        setNotice(`Downloaded ${filename}`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Export failed');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
 
     if (isRegister) {
       if (criteriaPassed < 5) {
@@ -210,8 +234,14 @@ export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: Aut
           <div className="auth-mobile-brand">
             <BrandMark size={36} />
           </div>
-          <h2>{isRegister ? 'Create your workspace' : 'Welcome back'}</h2>
-          <p className="auth-sub">{isRegister ? 'Sign up with strong password protection or Google.' : 'Sign in with your username, email, or Google.'}</p>
+          <h2>{isRegister ? 'Create your workspace' : isExport ? 'Export account data' : 'Welcome back'}</h2>
+          <p className="auth-sub">
+            {isRegister
+              ? 'Sign up with strong password protection or Google.'
+              : isExport
+                ? 'Enter your username or email and password to download your JSON backup.'
+                : 'Sign in with your username, email, or Google.'}
+          </p>
 
           {/* Social Sign-In (Google) */}
           <div className="auth-social">
@@ -245,16 +275,24 @@ export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: Aut
             onChange={(m) => {
               setMode(m);
               setError(null);
+              setNotice(null);
             }}
             items={[
               { value: 'signin', label: 'Sign in' },
-              { value: 'register', label: 'Create account' }
+              { value: 'register', label: 'Create account' },
+              { value: 'export', label: 'Export data' }
             ]}
           />
 
           {error && (
             <div className="auth-error" role="alert">
               <AlertCircle /> {error}
+            </div>
+          )}
+
+          {notice && (
+            <div className="auth-error" style={{ background: 'var(--primary-soft)', color: 'var(--primary-text)' }} role="status">
+              <Check /> {notice}
             </div>
           )}
 
@@ -337,8 +375,8 @@ export const AuthModal = ({ isOpen, onClose, onSuccess, canDismiss = true }: Aut
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" block loading={isLoading || isGoogleLoading} iconRight={ArrowRight} className="auth-submit">
-              {isRegister ? 'Create secure account' : 'Sign in'}
+            <Button type="submit" variant="primary" size="lg" block loading={isLoading || isGoogleLoading} iconRight={isExport ? Download : ArrowRight} className="auth-submit">
+              {isRegister ? 'Create secure account' : isExport ? 'Verify & export JSON' : 'Sign in'}
             </Button>
           </form>
         </div>

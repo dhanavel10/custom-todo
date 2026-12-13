@@ -11,6 +11,7 @@ export interface NavCounts {
   notes: number;
   missed: number;
   upcoming: number;
+  csv: number;
 }
 
 interface SidebarProps {
@@ -33,15 +34,17 @@ function badgeFor(view: ViewMode, c: NavCounts): { n: number; tone?: 'danger' | 
     case 'today':
       return c.today ? { n: c.today, tone: 'primary' } : null;
     case 'inbox':
-      return c.inbox ? { n: c.inbox } : null;
+      return c.inbox ? { n: c.inbox, tone: 'primary' } : null;
     case 'upcoming':
-      return c.upcoming ? { n: c.upcoming } : null;
+      return c.upcoming ? { n: c.upcoming, tone: 'primary' } : null;
     case 'overdue':
       return c.overdue ? { n: c.overdue, tone: 'danger' } : null;
     case 'notes':
-      return c.notes ? { n: c.notes } : null;
+      return c.notes ? { n: c.notes, tone: 'primary' } : null;
     case 'plans':
       return c.missed ? { n: c.missed, tone: 'danger' } : null;
+    case 'csv':
+      return c.csv ? { n: c.csv, tone: 'primary' } : null;
     default:
       return null;
   }
@@ -61,14 +64,6 @@ export const Sidebar = ({
   onSignIn,
   onOpenSettings
 }: SidebarProps) => {
-  const name = user?.displayName || user?.email || '';
-  const initials = name
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase())
-    .join('');
-
   return (
     <>
       <div className={`sidebar-scrim ${mobileOpen ? 'is-open' : ''}`} onClick={onCloseMobile} aria-hidden="true" />
@@ -109,37 +104,63 @@ export const Sidebar = ({
                       <Icon />
                     </span>
                     <span className="nav-label">{item.label}</span>
-                    {badge && <span className={`nav-count ${badge.tone ?? ''}`}>{badge.n > 99 ? '99+' : badge.n}</span>}
-                    {badge && <span className={`nav-pip ${badge.tone ?? ''}`} aria-hidden="true" />}
+                    {badge && <span className={`nav-count ${badge.tone ?? 'primary'}`}>{badge.n > 99 ? '99+' : badge.n}</span>}
+                    {badge && <span className={`nav-pip ${badge.tone ?? 'primary'}`} aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
           ))}
-        </nav>
 
-        <div className="sidebar-foot">
-          {user ? (
-            <div className="profile">
-              <span className="avatar">{initials || '·'}</span>
-              <div className="profile-text">
-                <span className="profile-name">{user.displayName || 'Your workspace'}</span>
-                <span className="profile-email">{user.email}</span>
-              </div>
-              <div className="profile-actions">
-                <IconButton icon={Settings} label="Settings" size="sm" tipPos="top" onClick={onOpenSettings} />
-                <IconButton icon={LogOut} label="Sign out" size="sm" tipPos="top" onClick={onSignOut} />
-              </div>
-            </div>
-          ) : (
-            <button className="nav-item" onClick={onSignIn}>
+          <div className="nav-group nav-group-general">
+            <div className="nav-group-label">General</div>
+            <button
+              className="nav-item"
+              onClick={() => {
+                onCloseMobile();
+                onOpenSettings();
+              }}
+              data-tip={collapsed ? 'Settings' : undefined}
+              data-tip-pos="right"
+            >
               <span className="nav-icon">
-                <LogIn />
+                <Settings />
               </span>
-              <span className="nav-label">Sign in</span>
+              <span className="nav-label">Settings</span>
             </button>
-          )}
-        </div>
+            {user ? (
+              <button
+                className="nav-item"
+                onClick={() => {
+                  onCloseMobile();
+                  onSignOut();
+                }}
+                data-tip={collapsed ? 'Sign out' : undefined}
+                data-tip-pos="right"
+              >
+                <span className="nav-icon">
+                  <LogOut />
+                </span>
+                <span className="nav-label">Sign out</span>
+              </button>
+            ) : (
+              <button
+                className="nav-item"
+                onClick={() => {
+                  onCloseMobile();
+                  onSignIn();
+                }}
+                data-tip={collapsed ? 'Sign in' : undefined}
+                data-tip-pos="right"
+              >
+                <span className="nav-icon">
+                  <LogIn />
+                </span>
+                <span className="nav-label">Sign in</span>
+              </button>
+            )}
+          </div>
+        </nav>
       </aside>
     </>
   );

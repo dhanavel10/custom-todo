@@ -13,7 +13,6 @@ import { ReminderPickerModal } from './components/ReminderPicker/ReminderPickerM
 import { NotificationDrawer } from './components/Notifications/NotificationDrawer';
 import { PlansView } from './components/Plans/PlansView';
 import { PlanDetail } from './components/Plans/PlanDetail';
-import { RescheduleModal } from './components/Plans/RescheduleModal';
 import { SettingsModal, type ThemePref } from './components/Settings/SettingsModal';
 import { AuthModal } from './components/Auth/AuthModal';
 import { TaskListSkeleton, useConfirm, useToast } from './components/ui';
@@ -23,9 +22,12 @@ import { UpcomingView } from './views/UpcomingView';
 import { AllTasksView } from './views/AllTasksView';
 import { OverdueView } from './views/OverdueView';
 import { NotesView } from './views/NotesView';
+import { CsvView } from './views/CsvView';
+import { CsvEditor } from './components/CsvManager/CsvEditor';
 import type { TaskActions } from './views/types';
 import { isSameDay } from './lib/date';
-import type { Task, Capture, Note, Notification, User as UserType, UserPreferences, EisenhowerQuadrant, AIStatus, Plan, PlanSummary, MissedPlanItem, PlanItem, NewPlanItem, PreferencesUpdate } from './types';
+import { getCustomTopics } from './lib/noteTopics';
+import type { Task, Capture, Note, Notification, User as UserType, UserPreferences, EisenhowerQuadrant, AIStatus, Plan, PlanSummary, PlanItem, NewPlanItem, PreferencesUpdate, CsvFile, CsvFileSummary } from './types';
 
 const VIEW_KEY = 'pi.view';
 const SIDEBAR_KEY = 'pi.sidebarCollapsed';
@@ -57,7 +59,7 @@ export function App() {
     const v = readStorage(VIEW_KEY) as ViewMode | null;
     return v && v in NAV_BY_VIEW ? v : 'matrix';
   });
-  const [themePref, setThemePref] = useState<ThemePref>(() => (readStorage('theme') as ThemePref | null) || 'light');
+  const [themePref, setThemePref] = useState<ThemePref>(() => (readStorage('theme') as ThemePref | null) || 'dark');
   const [systemIsDark, setSystemIsDark] = useState(systemDark);
   const theme: 'light' | 'dark' = themePref === 'system' ? (systemIsDark ? 'dark' : 'light') : themePref;
 
@@ -69,11 +71,8 @@ export function App() {
   const [unreadNotifCount, setUnreadNotifCount] = useState<number>(0);
   const [aiStatus, setAiStatus] = useState<AIStatus | null>(null);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
-  const [missedItems, setMissedItems] = useState<MissedPlanItem[]>([]);
   const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const [openPlan, setOpenPlan] = useState<Plan | null>(null);
-  const [rescheduleItems, setRescheduleItems] = useState<MissedPlanItem[] | null>(null);
-  const [dismissedMissed, setDismissedMissed] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
 
   // UI state
@@ -82,10 +81,19 @@ export function App() {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [modalTask, setModalTask] = useState<Partial<Task> | null>(null);
   const [activeNote, setActiveNote] = useState<Note | null>(null);
+  const [csvFiles, setCsvFiles] = useState<CsvFileSummary[]>([]);
+  const [activeCsv, setActiveCsv] = useState<CsvFile | null>(null);
   const [reminderTask, setReminderTask] = useState<Task | null>(null);
   const [isNotifDrawerOpen, setIsNotifDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isAuthOpen, setIsAuthOpen] = useState(() => {
+    const token = getAuthToken();
+    return !token || isTokenExpired(token);
+  });
+  const [authChecking, setAuthChecking] = useState(() => {
+    const token = getAuthToken();
+    return Boolean(token && !isTokenExpired(token));
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStorage(SIDEBAR_KEY) === '1');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -120,6 +128,7 @@ export function App() {
     writeStorage(VIEW_KEY, v);
     setMobileNavOpen(false);
     setActiveNote(null);
+    setActiveCsv(null);
     if (v === 'plans') {
       setOpenPlanId(null);
       setOpenPlan(null);
@@ -160,6 +169,8 @@ export function App() {
       setNotes([]);
       setNotifications([]);
       setPlans([]);
+      setCsvFiles([]);
+      setActiveCsv(null);
       setLoaded(true);
       setIsAuthOpen(true);
       const customMsg = (e as CustomEvent)?.detail?.message || 'Your 7-day session has expired. Please sign in again.';
@@ -177,34 +188,38 @@ export function App() {
         setAuthToken(null);
         setCurrentUser(null);
         setLoaded(true);
+        setAuthChecking(false);
         setIsAuthOpen(true);
         return;
       }
       const me = await api.auth.me();
       setCurrentUser(me.user);
       setPreferences(me.preferences);
+      setAuthChecking(false);
       await loadAllData();
     } catch (err) {
       console.warn('Session expired or authentication required:', err);
       setAuthToken(null);
       setCurrentUser(null);
       setLoaded(true);
+      setAuthChecking(false);
       setIsAuthOpen(true);
     }
   };
 
   const loadAllData = async () => {
     try {
-      const [tList, cList, nList, notifRes, ai, planList] = await Promise.all([
+      const [tList, cList, nList, notifRes, ai, planList, csvList] = await Promise.all([
         api.tasks.list(),
         api.captures.list(),
         api.notes.list(),
         api.notifications.list(),
         api.tasks.getAIStatus().catch(() => null),
-        api.plans.list().catch(() => [] as PlanSummary[])
+        api.plans.list().catch(() => [] as PlanSummary[]),
+        api.csv.list().catch(() => [] as CsvFileSummary[])
       ]);
       setPlans(planList);
-      api.plans.missed().then(setMissedItems).catch(() => {});
+      setCsvFiles(csvList);
       setTasks(tList);
       setCaptures(cList);
       setNotes(nList);
@@ -244,12 +259,9 @@ export function App() {
   }, [currentUser, openPlanId]);
 
   /* ---------------- Study plans ---------------- */
-  const planTitles = Object.fromEntries(plans.map((p) => [p.id, p.title]));
-
   const refreshPlans = async () => {
-    const [list, missed] = await Promise.all([api.plans.list(), api.plans.missed()]);
+    const list = await api.plans.list();
     setPlans(list);
-    setMissedItems(missed);
     if (openPlanId) api.plans.get(openPlanId).then(setOpenPlan).catch(() => {});
   };
 
@@ -259,36 +271,35 @@ export function App() {
     try {
       setOpenPlan(await api.plans.get(id));
     } catch (err) {
-      console.error('Failed to load plan:', err);
-      toast({ kind: 'error', title: 'Could not open that plan' });
+      console.error('Failed to load topic:', err);
+      toast({ kind: 'error', title: 'Could not open that topic' });
       setOpenPlanId(null);
     }
   };
 
-  // Automatically ask for a new time whenever there are missed items we haven't prompted for yet
-  useEffect(() => {
-    if (rescheduleItems) return;
-    const fresh = missedItems.filter((i) => !dismissedMissed.has(i.id));
-    if (fresh.length > 0) setRescheduleItems(fresh);
-  }, [missedItems, rescheduleItems, dismissedMissed]);
-
   const handleCreatePlan = async (body: { title: string; description?: string; items: NewPlanItem[] }) => {
     await api.plans.create(body);
     await refreshPlans();
-    toast({ title: 'Study plan created', description: `${body.items.length} concepts scheduled.` });
+    toast({ title: 'Study topic created', description: `${body.items.length} concepts added.` });
+  };
+
+  const handleUpdatePlan = async (id: string, body: { title?: string; description?: string | null }) => {
+    try {
+      await api.plans.update(id, body);
+      await refreshPlans();
+      toast({ title: 'Topic updated' });
+    } catch {
+      toast({ kind: 'error', title: 'Could not update topic' });
+    }
   };
 
   const handleDeletePlan = async (id: string) => {
     try {
       await api.plans.delete(id);
       await refreshPlans();
-      setRescheduleItems((prev) => {
-        const rest = prev ? prev.filter((i) => i.planId !== id) : [];
-        return rest.length ? rest : null;
-      });
-      toast({ kind: 'info', title: 'Plan deleted' });
+      toast({ kind: 'info', title: 'Topic deleted' });
     } catch {
-      toast({ kind: 'error', title: 'Could not delete plan' });
+      toast({ kind: 'error', title: 'Could not delete topic' });
     }
   };
 
@@ -297,28 +308,46 @@ export function App() {
       await api.plans.toggleItem(item.id);
       await refreshPlans();
     } catch (err) {
-      console.error('Failed to update plan item:', err);
-      toast({ kind: 'error', title: 'Could not update that session' });
+      console.error('Failed to update concept:', err);
+      toast({ kind: 'error', title: 'Could not update concept' });
     }
   };
 
-  const handleReschedulePlanItem = async (itemId: string, scheduledAtIso: string) => {
-    await api.plans.rescheduleItem(itemId, scheduledAtIso);
-    await refreshPlans();
-    setRescheduleItems((prev) => {
-      const rest = prev ? prev.filter((i) => i.id !== itemId) : [];
-      return rest.length ? rest : null;
-    });
-    toast({ title: 'Session rescheduled', description: new Date(scheduledAtIso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) });
+  const handleAddPlanItem = async (planId: string, body: { title: string; notes?: string | null }) => {
+    try {
+      await api.plans.addItem(planId, body);
+      await refreshPlans();
+    } catch {
+      toast({ kind: 'error', title: 'Could not add concept' });
+    }
   };
 
-  const closeRescheduleModal = () => {
-    setDismissedMissed((prev) => {
-      const next = new Set(prev);
-      (rescheduleItems || []).forEach((i) => next.add(i.id));
-      return next;
-    });
-    setRescheduleItems(null);
+  const handleUpdatePlanItem = async (itemId: string, body: { title?: string; notes?: string | null }) => {
+    try {
+      await api.plans.updateItem(itemId, body);
+      await refreshPlans();
+    } catch {
+      toast({ kind: 'error', title: 'Could not update concept' });
+    }
+  };
+
+  const handleDeletePlanItem = async (itemId: string) => {
+    try {
+      await api.plans.deleteItem(itemId);
+      await refreshPlans();
+      toast({ kind: 'info', title: 'Concept removed' });
+    } catch {
+      toast({ kind: 'error', title: 'Could not remove concept' });
+    }
+  };
+
+  const handleReorderPlanItems = async (planId: string, itemIds: string[]) => {
+    try {
+      await api.plans.reorder(planId, itemIds);
+      await refreshPlans();
+    } catch {
+      toast({ kind: 'error', title: 'Could not reorder concepts' });
+    }
   };
 
   /* ---------------- Tasks ---------------- */
@@ -499,9 +528,10 @@ export function App() {
   };
 
   /* ---------------- Notes ---------------- */
-  const handleCreateNewNote = async () => {
+  const handleCreateNewNote = async (topic?: string) => {
     try {
-      const newNote = await api.notes.create({ title: '', content: '' });
+      const normalized = topic?.trim();
+      const newNote = await api.notes.create({ title: '', content: '', ...(normalized ? { topic: normalized } : {}) });
       setNotes((prev) => [newNote, ...prev]);
       navigate('notes');
       setActiveNote(newNote);
@@ -548,13 +578,15 @@ export function App() {
       upcoming: open.filter((t) => new Date(t.dueAt!).getTime() > endToday.getTime()).length,
       inbox: captures.length,
       notes: notes.filter((n) => !n.isArchived).length,
-      missed: missedItems.length
+      missed: 0,
+      csv: csvFiles.length
     };
     // re-evaluate as notifications poll ticks so "overdue" stays fresh
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, captures, notes, missedItems, notifications]);
+  }, [tasks, captures, notes, notifications, csvFiles]);
 
   const categories = useMemo(() => Array.from(new Set(tasks.map((t) => t.category).filter(Boolean) as string[])).sort(), [tasks]);
+  const customNoteTopics = useMemo(() => getCustomTopics(notes), [notes]);
 
   const actions: TaskActions = {
     onToggleComplete: handleToggleComplete,
@@ -567,9 +599,9 @@ export function App() {
 
   const nav = NAV_BY_VIEW[currentView];
   const pageTitle = currentView === 'plans' && openPlanId ? openPlan?.title || 'Study plan' : nav.title;
-  const showSearch = currentView !== 'plans' && !(currentView === 'notes' && activeNote);
-  const layout = currentView === 'matrix' || (currentView === 'notes' && activeNote) ? 'full' : currentView === 'planner' ? 'wide' : '';
-  const searchPlaceholder = currentView === 'notes' ? 'Search notes' : currentView === 'inbox' ? 'Search inbox' : 'Search tasks';
+  const showSearch = currentView !== 'plans' && !(currentView === 'notes' && activeNote) && !(currentView === 'csv' && activeCsv);
+  const layout = currentView === 'matrix' || (currentView === 'notes' && activeNote) || (currentView === 'csv' && activeCsv) ? 'full' : currentView === 'planner' ? 'wide' : '';
+  const searchPlaceholder = currentView === 'notes' ? 'Search notes' : currentView === 'inbox' ? 'Search inbox' : currentView === 'csv' ? 'Search CSV files' : 'Search tasks';
 
   const renderView = () => {
     if (!loaded && ['today', 'upcoming', 'all', 'overdue', 'inbox'].includes(currentView)) return <TaskListSkeleton rows={6} />;
@@ -634,7 +666,7 @@ export function App() {
         return <OverdueView tasks={searchedTasks} searchQuery={searchQuery} {...actions} />;
       case 'notes':
         return activeNote ? (
-          <NoteEditor note={activeNote} onUpdateNote={handleUpdateNote} onDeleteNote={handleDeleteNote} onConvertToTask={(t) => setTasks((prev) => [t, ...prev])} onClose={() => setActiveNote(null)} />
+          <NoteEditor note={activeNote} customTopics={customNoteTopics} onUpdateNote={handleUpdateNote} onDeleteNote={handleDeleteNote} onConvertToTask={(t) => setTasks((prev) => [t, ...prev])} onClose={() => setActiveNote(null)} />
         ) : (
           <NotesView notes={notes} searchQuery={searchQuery} onOpen={setActiveNote} onCreate={handleCreateNewNote} onUpdateNote={handleUpdateNote} onDeleteNote={handleDeleteNote} />
         );
@@ -647,13 +679,66 @@ export function App() {
               setOpenPlan(null);
             }}
             onToggleItem={handleTogglePlanItem}
-            onRescheduleClick={(item) => setRescheduleItems([{ ...item, planTitle: openPlan?.title || '' }])}
+            onUpdatePlan={handleUpdatePlan}
+            onAddItem={handleAddPlanItem}
+            onUpdateItem={handleUpdatePlanItem}
+            onDeleteItem={handleDeletePlanItem}
+            onReorderItems={handleReorderPlanItems}
           />
         ) : (
           <PlansView plans={plans} onCreate={handleCreatePlan} onDelete={handleDeletePlan} onOpen={handleOpenPlan} />
         );
+      case 'csv':
+        return activeCsv ? (
+          <CsvEditor
+            file={activeCsv}
+            onUpdated={(updated) => {
+              setActiveCsv(updated);
+              setCsvFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+            }}
+            onDelete={async (id) => {
+              try {
+                await api.csv.delete(id);
+                setCsvFiles((prev) => prev.filter((f) => f.id !== id));
+                setActiveCsv(null);
+                toast({ kind: 'info', title: 'CSV deleted' });
+              } catch {
+                toast({ kind: 'error', title: 'Could not delete CSV' });
+              }
+            }}
+            onClose={() => setActiveCsv(null)}
+          />
+        ) : (
+          <CsvView
+            files={csvFiles}
+            searchQuery={searchQuery}
+            onOpen={setActiveCsv}
+            onCreated={(created) => setCsvFiles((prev) => [created, ...prev])}
+            onDeleted={(id) => setCsvFiles((prev) => prev.filter((f) => f.id !== id))}
+          />
+        );
     }
   };
+
+  if (!currentUser) {
+    return (
+      <div className="app">
+        {!authChecking && (
+          <AuthModal
+            isOpen={isAuthOpen}
+            canDismiss={false}
+            onClose={() => setIsAuthOpen(false)}
+            onSuccess={(u, p) => {
+              setCurrentUser(u);
+              setPreferences(p);
+              setLoaded(false);
+              loadAllData();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -696,6 +781,7 @@ export function App() {
           onToggleTheme={toggleTheme}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
+          user={currentUser}
         />
 
         <div className="content">
@@ -735,8 +821,6 @@ export function App() {
       />
 
       <ReminderPickerModal task={reminderTask} isOpen={Boolean(reminderTask)} onClose={() => setReminderTask(null)} onSetReminder={handleSetReminder} />
-
-      {rescheduleItems && rescheduleItems.length > 0 && <RescheduleModal items={rescheduleItems} planTitles={planTitles} onReschedule={handleReschedulePlanItem} onClose={closeRescheduleModal} />}
 
       <NotificationDrawer
         isOpen={isNotifDrawerOpen}

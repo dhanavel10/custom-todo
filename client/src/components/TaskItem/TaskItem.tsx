@@ -57,7 +57,7 @@ export const TaskItem = ({
       <div className="task-row-main">
         <div className="task-row-title">
           <span className="task-title-text">{task.title}</span>
-          {task.status === 'IN_PROGRESS' && <span className="tag tag-teal tag-sm">In progress</span>}
+          {task.status === 'IN_PROGRESS' && <span className="tag tag-sky tag-sm">In progress</span>}
           {task.status === 'ARCHIVED' && <span className="tag tag-slate tag-sm">Archived</span>}
         </div>
         <div className="task-row-meta">

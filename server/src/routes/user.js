@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { authenticate } from '../auth.js';
+import { buildUserExportPayload, sendExportJsonResponse } from '../exportData.js';
 
 const router = express.Router();
 router.use(authenticate);
@@ -100,27 +101,8 @@ router.patch('/me/preferences', async (req, res, next) => {
 // GET /api/v1/me/export (Backup & Export account data)
 router.get('/me/export', async (req, res, next) => {
   try {
-    const user = await db.prepare('SELECT id, email, username, display_name as displayName, avatar_url as avatarUrl, time_zone as timeZone, created_at as createdAt FROM users WHERE id = ?').get(req.user.id);
-    const preferences = await db.prepare('SELECT * FROM user_preferences WHERE user_id = ?').get(req.user.id);
-    const captures = await db.prepare('SELECT * FROM captures WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
-    const tasks = await db.prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
-    const notes = await db.prepare('SELECT * FROM notes WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
-    const reminders = await db.prepare('SELECT * FROM reminders WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
-    const notifications = await db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
-
-    res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename="productivity-backup-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json({
-      exportedAt: new Date().toISOString(),
-      version: '1.0',
-      user,
-      preferences,
-      captures,
-      tasks,
-      notes,
-      reminders,
-      notifications
-    });
+    const payload = await buildUserExportPayload(req.user.id);
+    sendExportJsonResponse(res, payload);
   } catch (err) {
     next(err);
   }

@@ -3,6 +3,7 @@ import '../services/api_service.dart';
 import '../models/ai_status.dart';
 import '../models/user.dart';
 import '../theme/app_theme.dart';
+import 'export_result_dialog.dart';
 import 'ui.dart';
 
 /// Settings & connectivity, presented as a bottom sheet.
@@ -17,10 +18,16 @@ class SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<SettingsDialog> {
   late TextEditingController _urlController;
+  late TextEditingController _exportIdController;
+  final TextEditingController _exportPasswordController = TextEditingController();
   AIStatus? _aiStatus;
   bool _isLoadingAI = true;
   bool _isTesting = false;
   bool _isSaving = false;
+  bool _isExporting = false;
+  bool _isCredExporting = false;
+  bool _obscureExportPassword = true;
+  String? _exportError;
   String? _testResult;
   bool? _testSuccess;
 
@@ -32,12 +39,16 @@ class _SettingsDialogState extends State<SettingsDialog> {
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: ApiService().baseUrl);
+    final currentUser = ApiService().currentUser;
+    _exportIdController = TextEditingController(text: currentUser?.username ?? currentUser?.email ?? '');
     _checkAI();
   }
 
   @override
   void dispose() {
     _urlController.dispose();
+    _exportIdController.dispose();
+    _exportPasswordController.dispose();
     super.dispose();
   }
 
@@ -104,6 +115,53 @@ class _SettingsDialogState extends State<SettingsDialog> {
     if (confirmed == true) {
       if (mounted) Navigator.pop(context); // close sheet
       await ApiService().logout();
+    }
+  }
+
+  Future<void> _handleSessionExport() async {
+    setState(() {
+      _isExporting = true;
+      _exportError = null;
+    });
+    final res = await ApiService().exportData();
+    if (!mounted) return;
+    setState(() => _isExporting = false);
+    if (res['success'] == true) {
+      await showExportResultDialog(
+        context,
+        jsonText: res['json'] as String,
+        filename: res['filename'] as String,
+      );
+    } else {
+      setState(() => _exportError = res['message'] as String? ?? 'Export failed');
+    }
+  }
+
+  Future<void> _handleCredentialExport() async {
+    final id = _exportIdController.text.trim();
+    final pass = _exportPasswordController.text;
+    if (id.isEmpty || pass.isEmpty) {
+      setState(() => _exportError = 'Enter both username/email and password to export.');
+      return;
+    }
+
+    setState(() {
+      _isCredExporting = true;
+      _exportError = null;
+    });
+
+    final res = await ApiService().exportWithCredentials(identifier: id, password: pass);
+    if (!mounted) return;
+    setState(() => _isCredExporting = false);
+    if (res['success'] == true) {
+      _exportPasswordController.clear();
+      await showExportResultDialog(
+        context,
+        jsonText: res['json'] as String,
+        filename: res['filename'] as String,
+      );
+    } else {
+      setState(() => _exportError = res['message'] as String? ?? 'Export failed');
     }
   }
 
@@ -285,6 +343,97 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     ),
                     IconButton(tooltip: 'Refresh AI status', onPressed: _checkAI, icon: const Icon(Icons.refresh_rounded, size: 20)),
                   ]),
+          ),
+        ]),
+        group('Data & Export', [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(Radii.lg), border: Border.all(color: p.border)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(10)),
+                      child: Icon(Icons.storage_rounded, color: p.primaryText, size: 19),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Full backup', style: AppType.card(p.text).copyWith(fontSize: 13.5)),
+                          Text('JSON export for your current session', style: AppType.meta(p.text3)),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _isExporting ? null : _handleSessionExport,
+                      icon: _isExporting
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.download_rounded, size: 16),
+                      label: const Text('Export'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Divider(color: p.borderSubtle),
+                const SizedBox(height: 12),
+                Text('Export with login credentials', style: AppType.card(p.text).copyWith(fontSize: 13.5)),
+                const SizedBox(height: 2),
+                Text('Verify a specific username or email and password to export that account\'s data.', style: AppType.meta(p.text3)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _exportIdController,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Username or email',
+                    hintText: 'username or you@example.com',
+                    prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _exportPasswordController,
+                  obscureText: _obscureExportPassword,
+                  onSubmitted: (_) => _handleCredentialExport(),
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    hintText: '••••••••',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscureExportPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      onPressed: () => setState(() => _obscureExportPassword = !_obscureExportPassword),
+                    ),
+                  ),
+                ),
+                if (_exportError != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: p.soft(p.coral), borderRadius: BorderRadius.circular(Radii.md)),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline_rounded, size: 16, color: p.coral),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(_exportError!, style: AppType.caption(p.coral).copyWith(fontWeight: FontWeight.w600))),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _isCredExporting ? null : _handleCredentialExport,
+                  icon: _isCredExporting
+                      ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.key_rounded, size: 17),
+                  label: const Text('Verify & export'),
+                ),
+              ],
+            ),
           ),
         ]),
         group('Appearance', [

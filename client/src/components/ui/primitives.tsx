@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Search, X, type LucideIcon } from 'lucide-react';
 
 /* ---------------- Button ---------------- */
@@ -215,6 +215,7 @@ export const ProgressRing = ({
   label?: ReactNode;
   labelSize?: number;
 }) => {
+  const patId = useId();
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   // Animate from 0 on mount for a satisfying fill
@@ -227,7 +228,12 @@ export const ProgressRing = ({
   return (
     <div className="ring" style={{ width: size, height: size, ...(color ? { ['--ring-c' as string]: color } : {}) }} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <svg width={size} height={size}>
-        <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} />
+        <defs>
+          <pattern id={patId} width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" strokeOpacity="0.45" strokeWidth="2" />
+          </pattern>
+        </defs>
+        <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${patId})`} strokeWidth={stroke} strokeLinecap="round" />
         <circle className="ring-fill" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={offset} />
       </svg>
       {label !== undefined && (

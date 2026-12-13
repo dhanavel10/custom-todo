@@ -10,8 +10,43 @@ import {
   validateUsername,
   verifyGoogleIdToken
 } from '../auth.js';
+import { buildUserExportPayload, sendExportJsonResponse } from '../exportData.js';
 
 const router = express.Router();
+
+/**
+ * Verifies username/email + password credentials and returns the matching user row,
+ * or throws an HTTP error with status 400/401 on invalid input or credentials.
+ */
+async function verifyLoginCredentials({ identifier, email, username, password }) {
+  const loginIdentifier = (identifier || email || username || '').trim().toLowerCase();
+
+  if (!loginIdentifier || !password) {
+    const err = new Error('Username/Email and password are required');
+    err.status = 400;
+    err.code = 'VALIDATION_ERROR';
+    throw err;
+  }
+
+  const userRow = await db.prepare('SELECT * FROM users WHERE email = ? OR username = ?').get(loginIdentifier, loginIdentifier);
+
+  if (!userRow || !userRow.password_hash) {
+    const err = new Error('Invalid credentials. If you signed up with Google, please use Google Sign-In.');
+    err.status = 401;
+    err.code = 'INVALID_CREDENTIALS';
+    throw err;
+  }
+
+  const passwordValid = await comparePassword(password, userRow.password_hash);
+  if (!passwordValid) {
+    const err = new Error('Invalid credentials');
+    err.status = 401;
+    err.code = 'INVALID_CREDENTIALS';
+    throw err;
+  }
+
+  return userRow;
+}
 
 // GET /api/v1/auth/config - Expose public auth configuration to frontend
 router.get('/config', (req, res) => {
@@ -233,39 +268,7 @@ router.post('/register', async (req, res, next) => {
 // POST /api/v1/auth/login (supports logging in by email OR username)
 router.post('/login', async (req, res, next) => {
   try {
-    const { identifier, email, username, password } = req.body;
-    const loginIdentifier = (identifier || email || username || '').trim().toLowerCase();
-
-    if (!loginIdentifier || !password) {
-      return res.status(400).json({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Username/Email and password are required'
-        }
-      });
-    }
-
-    // Lookup user by either email or username
-    const userRow = await db.prepare('SELECT * FROM users WHERE email = ? OR username = ?').get(loginIdentifier, loginIdentifier);
-
-    if (!userRow || !userRow.password_hash) {
-      return res.status(401).json({
-        error: {
-          code: 'INVALID_CREDENTIALS',
-          message: 'Invalid credentials. If you signed up with Google, please use Google Sign-In.'
-        }
-      });
-    }
-
-    const passwordValid = await comparePassword(password, userRow.password_hash);
-    if (!passwordValid) {
-      return res.status(401).json({
-        error: {
-          code: 'INVALID_CREDENTIALS',
-          message: 'Invalid credentials'
-        }
-      });
-    }
+    const userRow = await verifyLoginCredentials(req.body || {});
 
     const user = {
       id: userRow.id,
@@ -289,6 +292,17 @@ router.post('/login', async (req, res, next) => {
       user,
       token
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/auth/export - Verify specific login credentials and download that account's JSON export
+router.post('/export', async (req, res, next) => {
+  try {
+    const userRow = await verifyLoginCredentials(req.body || {});
+    const payload = await buildUserExportPayload(userRow.id);
+    sendExportJsonResponse(res, payload);
   } catch (err) {
     next(err);
   }

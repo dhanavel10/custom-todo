@@ -32,7 +32,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: backend
-          image: localhost:5000/todo-backend:v1.0.2
+          image: localhost:5000/todo-backend:v1.0.3
           imagePullPolicy: Always
           ports:
             - containerPort: 3001

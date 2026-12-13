@@ -168,11 +168,24 @@ export function initSqliteSchema() {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS csv_files (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      content TEXT NOT NULL DEFAULT '',
+      row_count INTEGER NOT NULL DEFAULT 0,
+      col_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_plan_items_plan ON plan_items(plan_id, scheduled_at);
     CREATE INDEX IF NOT EXISTS idx_plan_items_user_status ON plan_items(user_id, status, scheduled_at);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_status_due ON tasks(user_id, status, due_at);
     CREATE INDEX IF NOT EXISTS idx_captures_user_created ON captures(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_notes_user_created ON notes(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_csv_files_user_updated ON csv_files(user_id, updated_at);
     CREATE INDEX IF NOT EXISTS idx_reminders_status_remind ON reminders(status, remind_at);
     CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, read_at);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_quadrant ON tasks(user_id, eisenhower_quadrant);
@@ -319,12 +332,25 @@ export async function initPgSchema() {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS csv_files (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      content TEXT NOT NULL DEFAULT '',
+      row_count INTEGER NOT NULL DEFAULT 0,
+      col_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_plan_items_plan ON plan_items(plan_id, scheduled_at);
     CREATE INDEX IF NOT EXISTS idx_plan_items_user_status ON plan_items(user_id, status, scheduled_at);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_status_due ON tasks(user_id, status, due_at);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_quadrant ON tasks(user_id, eisenhower_quadrant);
     CREATE INDEX IF NOT EXISTS idx_captures_user_created ON captures(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_notes_user_created ON notes(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_csv_files_user_updated ON csv_files(user_id, updated_at);
     CREATE INDEX IF NOT EXISTS idx_reminders_status_remind ON reminders(status, remind_at);
     CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, read_at);
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/export_result_dialog.dart';
 import '../widgets/ui.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -35,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
@@ -110,6 +111,37 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         showToast(context, 'Signed in successfully. 7-day session active.', icon: Icons.lock_open_rounded);
       } else {
         setState(() => _errorMessage = result['message'] as String? ?? 'Sign in failed');
+      }
+    }
+  }
+
+  Future<void> _handleExportWithCredentials() async {
+    final identifier = _signInIdentifierController.text.trim();
+    final password = _signInPasswordController.text;
+
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(() => _errorMessage = 'Please enter your username/email and password');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    final result = await ApiService().exportWithCredentials(identifier: identifier, password: password);
+
+    if (mounted) {
+      setState(() => _isLoading = false);
+      if (result['success'] == true) {
+        _signInPasswordController.clear();
+        await showExportResultDialog(
+          context,
+          jsonText: result['json'] as String,
+          filename: result['filename'] as String,
+        );
+      } else {
+        setState(() => _errorMessage = result['message'] as String? ?? 'Export failed');
       }
     }
   }
@@ -360,27 +392,26 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   // App Brand Logo & Title
                   Center(
                     child: Container(
-                      width: 56,
-                      height: 56,
+                      width: 64,
+                      height: 64,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [p.primary, p.primary.withValues(alpha: 0.8)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         boxShadow: [
                           BoxShadow(
-                            color: p.primary.withValues(alpha: 0.3),
+                            color: p.primary.withValues(alpha: 0.2),
                             blurRadius: 16,
                             offset: const Offset(0, 4),
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.white,
-                        size: 32,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: Image.asset(
+                          'assets/images/app_logo.png',
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                   ),
@@ -455,6 +486,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                       tabs: const [
                         Tab(text: 'Sign In'),
                         Tab(text: 'Create Account'),
+                        Tab(text: 'Export Data'),
                       ],
                     ),
                   ),
@@ -497,12 +529,17 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     child: _tabController.index == 0
                         ? KeyedSubtree(
                             key: const ValueKey('sign_in'),
-                            child: _buildSignInForm(p),
+                            child: _buildCredentialForm(p, isExport: false),
                           )
-                        : KeyedSubtree(
-                            key: const ValueKey('register'),
-                            child: _buildRegisterForm(p),
-                          ),
+                        : _tabController.index == 1
+                            ? KeyedSubtree(
+                                key: const ValueKey('register'),
+                                child: _buildRegisterForm(p),
+                              )
+                            : KeyedSubtree(
+                                key: const ValueKey('export_data'),
+                                child: _buildCredentialForm(p, isExport: true),
+                              ),
                   ),
 
                   const SizedBox(height: 16),
@@ -560,10 +597,17 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildSignInForm(Palette p) {
+  Widget _buildCredentialForm(Palette p, {required bool isExport}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isExport) ...[
+          Text(
+            'Enter your username or email and password to download your JSON backup without signing in.',
+            style: AppType.caption(p.text2),
+          ),
+          const SizedBox(height: 14),
+        ],
         TextField(
           controller: _signInIdentifierController,
           textInputAction: TextInputAction.next,
@@ -579,7 +623,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           controller: _signInPasswordController,
           obscureText: _obscureSignInPassword,
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _handleSignIn(),
+          onSubmitted: (_) => isExport ? _handleExportWithCredentials() : _handleSignIn(),
           decoration: InputDecoration(
             labelText: 'Password',
             hintText: 'Enter your password',
@@ -594,27 +638,27 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         ),
         const SizedBox(height: 12),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(Icons.schedule_rounded, size: 14, color: p.text3),
-                const SizedBox(width: 6),
-                Text('Active for 7 days', style: AppType.meta(p.text3)),
-              ],
+            Icon(isExport ? Icons.download_rounded : Icons.schedule_rounded, size: 14, color: p.text3),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                isExport ? 'Exports tasks, notes, captures & plans' : 'Active for 7 days',
+                style: AppType.meta(p.text3),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: _isLoading ? null : _handleSignIn,
+          onPressed: _isLoading ? null : (isExport ? _handleExportWithCredentials : _handleSignIn),
           child: _isLoading
               ? const SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
-              : const Text('Sign In'),
+              : Text(isExport ? 'Verify & Export JSON' : 'Sign In'),
         ),
       ],
     );

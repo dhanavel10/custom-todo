@@ -113,7 +113,7 @@ export const InboxView = ({ captures, searchQuery, onCaptureSaved, onTaskCreated
         ) : (
           <EmptyState
             icon={PartyPopper}
-            tone="var(--green)"
+            tone="var(--primary)"
             title="Inbox zero"
             description="Everything you've captured has been organized. Thoughts that AI can't place on its own will land here."
           />

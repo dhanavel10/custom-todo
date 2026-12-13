@@ -45,4 +45,16 @@ void main() {
     expect(find.text('Number (0-9)'), findsOneWidget);
     expect(find.text('Special symbol (!@#\$%^&*)'), findsOneWidget);
   });
+
+  testWidgets('Switching to Export Data tab shows credential export form', (tester) async {
+    await tester.pumpWidget(_host(const LoginScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Export Data'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verify & Export JSON'), findsOneWidget);
+    expect(find.text('Username or Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+  });
 }

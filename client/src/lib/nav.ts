@@ -1,6 +1,6 @@
-import { LayoutGrid, CalendarDays, Sun, Inbox, CalendarClock, ListTodo, Lightbulb, AlarmClock, GraduationCap, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, CalendarDays, Sun, Inbox, CalendarClock, ListTodo, Lightbulb, AlarmClock, GraduationCap, FileSpreadsheet, type LucideIcon } from 'lucide-react';
 
-export type ViewMode = 'matrix' | 'planner' | 'today' | 'inbox' | 'upcoming' | 'all' | 'notes' | 'overdue' | 'plans';
+export type ViewMode = 'matrix' | 'planner' | 'today' | 'inbox' | 'upcoming' | 'all' | 'notes' | 'plans' | 'csv' | 'overdue';
 
 export interface NavItem {
   view: ViewMode;
@@ -38,7 +38,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Create & learn',
     items: [
       { view: 'notes', label: 'Idea Pad', title: 'Idea Pad', subtitle: 'A quiet notebook for your thinking', icon: Lightbulb, shortcut: '8' },
-      { view: 'plans', label: 'Study Plans', title: 'Study Plans', subtitle: 'Learn something, one day at a time', icon: GraduationCap, shortcut: '9' }
+      { view: 'plans', label: 'Study Plans', title: 'Study Plans', subtitle: 'Organize topics and track every concept', icon: GraduationCap, shortcut: '9' },
+      { view: 'csv', label: 'CSV Sheets', title: 'CSV Manager', subtitle: 'App-scoped spreadsheets & CSV files', icon: FileSpreadsheet, shortcut: '0' }
     ]
   }
 ];

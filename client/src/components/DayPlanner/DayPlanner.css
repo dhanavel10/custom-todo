@@ -29,14 +29,14 @@
 .ws-num { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--text); }
 .ws-load { display: flex; align-items: center; gap: 3px; height: 6px; }
 .ws-load i { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); opacity: 0.85; }
-.ws-load i.done { background: var(--green); }
+.ws-load i.done { background: var(--primary); }
 .ws-load em { font-style: normal; font-size: 9.5px; font-weight: 650; color: var(--text-3); }
 .ws-day.is-today .ws-dow { color: var(--primary-text); }
 .ws-day.is-today::after { content: ''; position: absolute; top: 6px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .ws-day.is-selected { background: var(--text); border-color: var(--text); box-shadow: var(--shadow-md); }
 .ws-day.is-selected .ws-num, .ws-day.is-selected .ws-dow { color: var(--bg); }
 .ws-day.is-selected .ws-load i { background: var(--bg); opacity: 0.7; }
-.ws-day.is-selected .ws-load i.done { background: var(--green); opacity: 1; }
+.ws-day.is-selected .ws-load i.done { background: var(--primary); opacity: 1; }
 .ws-day.is-selected.is-today::after { background: var(--bg); }
 .ws-day.is-drop { border-color: var(--primary); background: var(--primary-soft); transform: scale(1.04); box-shadow: 0 0 0 3px var(--primary-soft); }
 
@@ -74,7 +74,7 @@
 :root[data-theme='dark'] .block { background: color-mix(in srgb, var(--q) 16%, var(--surface)); }
 .block:hover { transform: translateY(-1px); box-shadow: inset 3px 0 0 var(--q), var(--shadow-md); z-index: 3; }
 .block.is-dragging { opacity: 0.35; }
-.block.is-done { background: var(--surface-sunken); border-color: var(--border-subtle); box-shadow: inset 3px 0 0 var(--green); }
+.block.is-done { background: var(--surface-sunken); border-color: var(--border-subtle); box-shadow: inset 3px 0 0 var(--primary); }
 .block.is-done .task-title-text { color: var(--text-3); background-size: 100% 1.2px; }
 .block.is-overdue { border-color: color-mix(in srgb, var(--coral) 45%, transparent); }
 .block .check { margin-top: 1px; }

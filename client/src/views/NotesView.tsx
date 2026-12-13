@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pin, Archive, ArchiveRestore, Trash2, Lightbulb, Feather, SearchX, Layers, LayoutGrid, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, Pin, Archive, ArchiveRestore, Trash2, Lightbulb, Feather, SearchX, Layers, LayoutGrid, ChevronDown, ChevronRight, FolderInput, Sparkles, Tag, Check, X } from 'lucide-react';
 import type { Note } from '../types';
 import { api } from '../lib/api';
 import { formatRelativeDate } from '../lib/date';
 import { stripMarkdown } from '../lib/markdown';
-import { getTopicMeta, groupNotesByTopic, resolveNoteTopic } from '../lib/noteTopics';
-import { Button, EmptyState, IconButton, Segmented, Skeleton, useToast } from '../components/ui';
+import { getCustomTopics, getTopicMeta, groupNotesByTopic, resolveNoteTopic, SUPER_TOPICS } from '../lib/noteTopics';
+import { Button, EmptyState, IconButton, Menu, MenuItem, MenuLabel, MenuSep, Segmented, Skeleton, useToast } from '../components/ui';
 import '../components/NoteEditor/Notes.css';
 
 type Tab = 'all' | 'pinned' | 'archived';
@@ -15,28 +15,33 @@ interface Props {
   notes: Note[];
   searchQuery: string;
   onOpen: (note: Note) => void;
-  onCreate: () => void;
+  onCreate: (topic?: string) => void;
   onUpdateNote: (note: Note) => void;
   onDeleteNote: (id: string) => void;
 }
 
 const NoteCard = ({
   note,
+  customTopics,
   onOpen,
   onPin,
   onArchive,
   onDelete,
+  onMoveTopic,
   showTopicBadge,
   index
 }: {
   note: Note;
+  customTopics: string[];
   onOpen: () => void;
   onPin?: () => void;
   onArchive: () => void;
   onDelete: () => void;
+  onMoveTopic: (topic: string | null) => void;
   showTopicBadge: boolean;
   index: number;
 }) => {
+  const [newCategory, setNewCategory] = useState('');
   const preview = stripMarkdown(note.content);
   const words = note.content.trim() ? note.content.trim().split(/\s+/).length : 0;
   const checklist = (note.content.match(/^\s*[-*+]\s+\[( |x|X)\]/gm) ?? []).length;
@@ -76,6 +81,84 @@ const NoteCard = ({
         <span>{formatRelativeDate(note.updatedAt)}</span>
         {words > 0 && <span>· {words} {words === 1 ? 'word' : 'words'}</span>}
         <div className="note-card-actions" onClick={(e) => e.stopPropagation()}>
+          <Menu
+            width={230}
+            onOpenChange={(o) => {
+              if (!o) setNewCategory('');
+            }}
+            trigger={(triggerProps) => <IconButton {...triggerProps} icon={FolderInput} label="Move to category" size="sm" tipPos="top" />}
+          >
+            {(close) => (
+              <>
+                <MenuLabel>Move to category</MenuLabel>
+                <MenuItem
+                  icon={Sparkles}
+                  selected={!note.topic}
+                  onSelect={() => {
+                    onMoveTopic(null);
+                    close();
+                  }}
+                >
+                  Auto-detect
+                </MenuItem>
+                <MenuSep />
+                {SUPER_TOPICS.map((t) => (
+                  <MenuItem
+                    key={t.name}
+                    icon={t.icon}
+                    selected={note.topic === t.name}
+                    onSelect={() => {
+                      onMoveTopic(t.name);
+                      close();
+                    }}
+                  >
+                    {t.name}
+                  </MenuItem>
+                ))}
+                {customTopics.length > 0 && (
+                  <>
+                    <MenuSep />
+                    <MenuLabel>Custom</MenuLabel>
+                    {customTopics.map((ct) => (
+                      <MenuItem
+                        key={ct}
+                        icon={Tag}
+                        selected={note.topic === ct}
+                        onSelect={() => {
+                          onMoveTopic(ct);
+                          close();
+                        }}
+                      >
+                        {ct}
+                      </MenuItem>
+                    ))}
+                  </>
+                )}
+                <MenuSep />
+                <form
+                  className="menu-custom"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = newCategory.trim();
+                    if (!trimmed) return;
+                    onMoveTopic(trimmed);
+                    setNewCategory('');
+                    close();
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="input input-sm"
+                    placeholder="New category…"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    aria-label="New category name"
+                  />
+                  <Button type="submit" size="sm" variant="primary" icon={Check} aria-label="Move to new category" />
+                </form>
+              </>
+            )}
+          </Menu>
           {onPin && <IconButton icon={Pin} label={note.isPinned ? 'Unpin' : 'Pin'} size="sm" tipPos="top" active={note.isPinned} onClick={onPin} />}
           <IconButton icon={note.isArchived ? ArchiveRestore : Archive} label={note.isArchived ? 'Restore' : 'Archive'} size="sm" tipPos="top" onClick={onArchive} />
           <IconButton icon={Trash2} label="Delete" size="sm" tipPos="top" tone="danger" onClick={onDelete} />
@@ -92,8 +175,11 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [archived, setArchived] = useState<Note[] | null>(null);
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   const active = useMemo(() => notes.filter((n) => !n.isArchived), [notes]);
+  const customTopics = useMemo(() => getCustomTopics(notes), [notes]);
 
   useEffect(() => {
     if (tab !== 'archived') return;
@@ -151,6 +237,17 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
     }
   };
 
+  const moveTopic = async (n: Note, topic: string | null) => {
+    try {
+      const updated = await api.notes.update(n.id, { topic });
+      onUpdateNote(updated);
+      if (tab === 'archived') setArchived((prev) => (prev ?? []).map((x) => (x.id === n.id ? updated : x)));
+      toast({ kind: 'info', title: topic ? `Moved to “${topic}”` : 'Set to auto-detect' });
+    } catch {
+      toast({ kind: 'error', title: 'Could not move note' });
+    }
+  };
+
   const archive = async (n: Note) => {
     try {
       const updated = await api.notes.archive(n.id);
@@ -171,13 +268,29 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
     if (tab === 'archived') setArchived((prev) => (prev ?? []).filter((x) => x.id !== n.id));
   };
 
+  const createInTopic = () => {
+    onCreate(activeTopic !== 'ALL' ? activeTopic : undefined);
+  };
+
+  const submitNewCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCatName.trim();
+    if (!trimmed) return;
+    setCreatingCat(false);
+    setNewCatName('');
+    setSelectedTopic(trimmed);
+    onCreate(trimmed);
+  };
+
   const renderCard = (n: Note, i: number, showTopicBadge: boolean) => (
     <NoteCard
       key={n.id}
       note={n}
+      customTopics={customTopics}
       index={i}
       showTopicBadge={showTopicBadge}
       onOpen={() => onOpen(n)}
+      onMoveTopic={(topic) => void moveTopic(n, topic)}
       onPin={tab !== 'archived' ? () => pin(n) : undefined}
       onArchive={() => archive(n)}
       onDelete={() => del(n)}
@@ -207,33 +320,63 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
             ]}
           />
         </div>
-        <Button variant="primary" icon={Plus} onClick={onCreate}>
-          New note
+        <Button variant="primary" icon={Plus} onClick={createInTopic}>
+          {activeTopic !== 'ALL' ? `New in ${activeTopic}` : 'New note'}
         </Button>
       </div>
 
-      {topicSummary.length > 1 && (
-        <div className="filter-chips notes-topic-bar" role="tablist" aria-label="Filter by super topic">
-          <button className={`chip ${activeTopic === 'ALL' ? 'is-active' : ''}`} onClick={() => setSelectedTopic('ALL')}>
-            <span>All topics</span>
-            <span className="t-num">{searchFiltered.length}</span>
-          </button>
-          {topicSummary.map((group) => {
-            const Icon = group.meta.icon;
-            return (
-              <button
-                key={group.topic}
-                className={`chip ${activeTopic === group.topic ? 'is-active' : ''}`}
-                onClick={() => setSelectedTopic(activeTopic === group.topic ? 'ALL' : group.topic)}
-              >
-                <Icon />
-                <span>{group.topic}</span>
-                <span className="t-num">{group.notes.length}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="filter-chips notes-topic-bar" role="tablist" aria-label="Filter by super topic">
+        {topicSummary.length > 1 && (
+          <>
+            <button className={`chip ${activeTopic === 'ALL' ? 'is-active' : ''}`} onClick={() => setSelectedTopic('ALL')}>
+              <span>All topics</span>
+              <span className="t-num">{searchFiltered.length}</span>
+            </button>
+            {topicSummary.map((group) => {
+              const Icon = group.meta.icon;
+              return (
+                <button
+                  key={group.topic}
+                  className={`chip ${activeTopic === group.topic ? 'is-active' : ''}`}
+                  onClick={() => setSelectedTopic(activeTopic === group.topic ? 'ALL' : group.topic)}
+                >
+                  <Icon />
+                  <span>{group.topic}</span>
+                  <span className="t-num">{group.notes.length}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
+        {tab !== 'archived' && (
+          creatingCat ? (
+            <form className="notes-new-cat-form" onSubmit={submitNewCategory}>
+              <input
+                type="text"
+                className="input input-sm"
+                placeholder="Category name…"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setCreatingCat(false);
+                    setNewCatName('');
+                  }
+                }}
+                aria-label="New category name"
+              />
+              <Button type="submit" size="sm" variant="primary" icon={Check} aria-label="Create category and add note" />
+              <IconButton icon={X} size="sm" label="Cancel" noTip onClick={() => { setCreatingCat(false); setNewCatName(''); }} />
+            </form>
+          ) : (
+            <button type="button" className="chip" onClick={() => setCreatingCat(true)}>
+              <Plus />
+              <span>New category</span>
+            </button>
+          )
+        )}
+      </div>
 
       {tab === 'archived' && archived === null ? (
         <div className="notes-grid">
@@ -261,7 +404,7 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
             title="Your notebook is empty"
             description="A quiet place for half-formed ideas, meeting notes and plans. Markdown welcome."
             action={
-              <Button variant="primary" icon={Lightbulb} onClick={onCreate}>
+              <Button variant="primary" icon={Lightbulb} onClick={createInTopic}>
                 Write your first note
               </Button>
             }
@@ -291,22 +434,33 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
                 const isCollapsed = Boolean(collapsed[group.topic]);
                 return (
                   <section key={group.topic} className="note-group">
-                    <button
-                      type="button"
-                      className="section-head note-group-head"
-                      onClick={() => toggleGroup(group.topic)}
-                      aria-expanded={!isCollapsed}
-                    >
-                      <span className={`tag tag-${group.meta.tone}`}>
-                        <Icon />
-                        <span>{group.topic}</span>
-                      </span>
-                      <span className="pill">{group.notes.length}</span>
-                      <span className="rule" />
-                      <span className="note-group-chevron" aria-hidden="true">
-                        {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                      </span>
-                    </button>
+                    <div className="note-group-head-row">
+                      <button
+                        type="button"
+                        className="section-head note-group-head"
+                        onClick={() => toggleGroup(group.topic)}
+                        aria-expanded={!isCollapsed}
+                      >
+                        <span className={`tag tag-${group.meta.tone}`}>
+                          <Icon />
+                          <span>{group.topic}</span>
+                        </span>
+                        <span className="pill">{group.notes.length}</span>
+                        <span className="rule" />
+                        <span className="note-group-chevron" aria-hidden="true">
+                          {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                        </span>
+                      </button>
+                      {tab !== 'archived' && (
+                        <IconButton
+                          icon={Plus}
+                          size="sm"
+                          label={`New in ${group.topic}`}
+                          tipPos="left"
+                          onClick={() => onCreate(group.topic)}
+                        />
+                      )}
+                    </div>
                     {!isCollapsed && (
                       <div className="notes-grid">
                         {group.notes.map((n, i) => renderCard(n, i, false))}
@@ -325,12 +479,12 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
                 </div>
               )}
               <div className="notes-grid">
-                {tab === 'all' && pinned.length === 0 && activeTopic === 'ALL' && (
-                  <button className="note-card note-new" onClick={onCreate}>
+                {tab === 'all' && pinned.length === 0 && (
+                  <button className="note-card note-new" onClick={createInTopic}>
                     <span className="note-new-icon">
                       <Plus />
                     </span>
-                    <span>New note</span>
+                    <span>{activeTopic !== 'ALL' ? `New in ${activeTopic}` : 'New note'}</span>
                   </button>
                 )}
                 {rest.map((n, i) => renderCard(n, i, true))}

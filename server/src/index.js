@@ -22,6 +22,7 @@ import notesRoutes from './routes/notes.js';
 import remindersRoutes from './routes/reminders.js';
 import notificationsRoutes from './routes/notifications.js';
 import plansRoutes from './routes/plans.js';
+import csvRoutes from './routes/csv.js';
 import { startReminderScheduler } from './remindersScheduler.js';
 
 const app = express();
@@ -53,6 +54,7 @@ app.use('/api/v1/notes', notesRoutes);
 app.use('/api/v1/reminders', remindersRoutes);
 app.use('/api/v1/notifications', notificationsRoutes);
 app.use('/api/v1/plans', plansRoutes);
+app.use('/api/v1/csv', csvRoutes);
 
 // Serve frontend client in production
 const clientDistPath = path.resolve(__dirname, '../../client/dist');

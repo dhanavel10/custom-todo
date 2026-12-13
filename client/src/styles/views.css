@@ -105,7 +105,7 @@
 .agenda-node::before { content: ''; position: absolute; top: 14px; bottom: -14px; width: 1.5px; background: var(--border); }
 .agenda-item:last-child .agenda-node::before { display: none; }
 .agenda-node i { position: relative; width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; border: 2px solid var(--q-c, var(--primary)); background: var(--surface); z-index: 1; }
-.agenda-item.is-done .agenda-node i { background: var(--green); border-color: var(--green); }
+.agenda-item.is-done .agenda-node i { background: var(--primary); border-color: var(--primary); }
 .agenda-item.is-past:not(.is-done) .agenda-node i { border-color: var(--coral); }
 .agenda-title { font-size: 13.5px; font-weight: 520; color: var(--text); transition: color var(--dur-fast); }
 .agenda-item.is-done .agenda-title { color: var(--text-3); text-decoration: line-through; }
@@ -232,7 +232,7 @@
 .notif-icon svg { width: 15px; height: 15px; }
 .notif-item.is-unread .notif-icon { background: var(--primary-soft); color: var(--primary-text); }
 .notif-item.tone-review .notif-icon { background: var(--amber-soft); color: var(--amber); }
-.notif-item.tone-study .notif-icon { background: var(--teal-soft); color: var(--teal); }
+.notif-item.tone-study .notif-icon { background: var(--indigo-soft); color: var(--indigo); }
 .notif-body { flex: 1; min-width: 0; }
 .notif-title { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 550; color: var(--text); }
 .notif-title span:first-child { flex: 1; min-width: 0; }

@@ -101,34 +101,50 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 64,
-        titleSpacing: 20,
-        title: AnimatedSwitcher(
-          duration: Motion.base,
-          switchInCurve: Motion.out,
-          transitionBuilder: (child, a) => FadeTransition(
-            opacity: a,
-            child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a), child: child),
-          ),
-          child: Column(
-            key: ValueKey(_currentIndex),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_tabs[_currentIndex].title, style: AppType.page(p.text).copyWith(fontSize: 20)),
-              const SizedBox(height: 2),
-              GestureDetector(
-                onTap: _openSettings,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: _aiStatus == null ? p.text3 : (connected ? p.green : p.amber))),
-                  const SizedBox(width: 6),
-                  Text(
-                    _aiStatus == null ? 'Connecting…' : (connected ? 'AI · ${_aiStatus!.model}' : 'Offline NLP mode'),
-                    style: AppType.meta(p.text3),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ]),
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: Image.asset(
+                'assets/images/app_logo.png',
+                width: 32,
+                height: 32,
+                fit: BoxFit.cover,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: Motion.base,
+                switchInCurve: Motion.out,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a), child: child),
+                ),
+                child: Column(
+                  key: ValueKey(_currentIndex),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_tabs[_currentIndex].title, style: AppType.page(p.text).copyWith(fontSize: 20)),
+                    const SizedBox(height: 2),
+                    GestureDetector(
+                      onTap: _openSettings,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: _aiStatus == null ? p.text3 : (connected ? p.green : p.amber))),
+                        const SizedBox(width: 6),
+                        Text(
+                          _aiStatus == null ? 'Connecting…' : (connected ? 'AI · ${_aiStatus!.model}' : 'Offline NLP mode'),
+                          style: AppType.meta(p.text3),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ]),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           Stack(alignment: Alignment.center, children: [

@@ -1,4 +1,4 @@
-import type { User, UserPreferences, PreferencesUpdate, Capture, Task, Note, Reminder, Notification, Plan, PlanSummary, MissedPlanItem, PlanItem, NewPlanItem } from '../types';
+import type { User, UserPreferences, PreferencesUpdate, Capture, Task, Note, Reminder, Notification, Plan, PlanSummary, MissedPlanItem, PlanItem, NewPlanItem, CsvFileSummary, CsvFile } from '../types';
 
 const BASE_URL = '/api/v1';
 
@@ -90,6 +90,23 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return data as T;
 }
 
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function parseDownloadFilename(res: Response, fallback: string): string {
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  return match?.[1] || fallback;
+}
+
 export const api = {
   // Auth
   auth: {
@@ -113,7 +130,22 @@ export const api = {
     logout: () =>
       request<{ message: string }>('/auth/logout', { method: 'POST' }),
     me: () =>
-      request<{ user: User; preferences: UserPreferences }>('/auth/me')
+      request<{ user: User; preferences: UserPreferences }>('/auth/me'),
+    /** Verifies specific login credentials and downloads that account's JSON backup. */
+    exportWithCredentials: async (body: { identifier: string; password: string }): Promise<{ blob: Blob; filename: string }> => {
+      const res = await fetch(`${BASE_URL}/auth/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error?.message || data?.message || `Export failed (${res.status})`);
+      }
+      const filename = parseDownloadFilename(res, `productivity-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      return { blob: await res.blob(), filename };
+    }
   },
 
   // User Profile & Preferences
@@ -244,14 +276,23 @@ export const api = {
       request<{ message: string }>('/notifications/read-all', { method: 'POST' })
   },
 
-  // Study / planned schedules
+  // Study topics & concepts
   plans: {
     list: () => request<PlanSummary[]>('/plans'),
     get: (id: string) => request<Plan>(`/plans/${id}`),
     missed: () => request<MissedPlanItem[]>('/plans/items/missed'),
     create: (body: { title: string; description?: string; items: NewPlanItem[] }) =>
       request<PlanSummary>('/plans', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: { title?: string; description?: string | null }) =>
+      request<PlanSummary>(`/plans/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     delete: (id: string) => request<void>(`/plans/${id}`, { method: 'DELETE' }),
+    addItem: (planId: string, body: { title: string; notes?: string | null }) =>
+      request<PlanItem>(`/plans/${planId}/items`, { method: 'POST', body: JSON.stringify(body) }),
+    updateItem: (itemId: string, body: { title?: string; notes?: string | null }) =>
+      request<PlanItem>(`/plans/items/${itemId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    deleteItem: (itemId: string) => request<void>(`/plans/items/${itemId}`, { method: 'DELETE' }),
+    reorder: (planId: string, itemIds: string[]) =>
+      request<{ ok: boolean }>(`/plans/${planId}/reorder`, { method: 'POST', body: JSON.stringify({ itemIds }) }),
     toggleItem: (itemId: string) =>
       request<PlanItem>(`/plans/items/${itemId}/complete`, { method: 'POST' }),
     rescheduleItem: (itemId: string, scheduledAt: string) =>
@@ -259,5 +300,27 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ scheduledAt })
       })
+  },
+
+  // App-scoped CSV management
+  csv: {
+    list: (q?: string) => {
+      const str = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+      return request<CsvFileSummary[]>(`/csv${str}`);
+    },
+    get: (id: string) => request<CsvFile>(`/csv/${id}`),
+    create: (body: { name?: string; description?: string; headers?: string[]; rows?: string[][]; content?: string; source?: 'tasks' | 'notes' }) =>
+      request<CsvFile>('/csv', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: { name?: string; description?: string | null; headers?: string[]; rows?: string[][]; content?: string }) =>
+      request<CsvFile>(`/csv/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    delete: (id: string) => request<void>(`/csv/${id}`, { method: 'DELETE' }),
+    download: async (id: string): Promise<Blob> => {
+      const headers: Record<string, string> = {};
+      const token = getAuthToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(`${BASE_URL}/csv/${id}/download`, { headers, credentials: 'include' });
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      return res.blob();
+    }
   }
 };

@@ -5,19 +5,19 @@
   position: relative; overflow: hidden;
   display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
   padding: 40px 48px;
-  background: #0E0F13; color: #ECECF1;
+  background: #000000; color: #F5F5F5;
 }
-.auth-brand::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 50% at 80% 10%, rgba(124, 108, 255, 0.28), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(46, 196, 182, 0.12), transparent 70%); pointer-events: none; }
+.auth-brand::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 50% at 80% 10%, rgba(37, 99, 235, 0.32), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(59, 130, 246, 0.16), transparent 70%); pointer-events: none; }
 .auth-brand > * { position: relative; }
 .auth-brand-top { display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
 .auth-brand-copy h1 { color: #fff; font-size: clamp(32px, 3.6vw, 48px); font-weight: 800; letter-spacing: -0.045em; line-height: 1.05; }
-.auth-brand-copy h1 em { font-style: normal; color: #A99FFF; }
-.auth-brand-copy p { margin-top: 16px; max-width: 440px; font-size: 15px; line-height: 1.6; color: #A4A4AF; }
+.auth-brand-copy h1 em { font-style: normal; color: #60A5FA; }
+.auth-brand-copy p { margin-top: 16px; max-width: 440px; font-size: 15px; line-height: 1.6; color: #9CA3AF; }
 .auth-matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 460px; }
 .auth-q {
-  --q: #7C6CFF;
+  --q: #2563EB;
   display: flex; flex-direction: column; gap: 4px; padding: 16px;
-  border-radius: 16px; background: color-mix(in srgb, var(--q) 10%, #16171D); border: 1px solid color-mix(in srgb, var(--q) 28%, #26272F);
+  border-radius: 16px; background: color-mix(in srgb, var(--q) 12%, #0A0A0A); border: 1px solid color-mix(in srgb, var(--q) 30%, #222222);
   animation: pop-in 520ms var(--ease-out) both;
 }
 .auth-q svg { width: 18px; height: 18px; color: var(--q); margin-bottom: 6px; }

@@ -322,7 +322,7 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
       </div>
       <p className="backlog-hint">Unscheduled tasks. Drag one onto the timeline or a day, or plan it for {selectedDate.toLocaleDateString([], { month: 'short', day: 'numeric' })}.</p>
       {backlog.length === 0 ? (
-        <EmptyState compact icon={CalendarCheck} tone="var(--green)" title="Everything is scheduled" />
+        <EmptyState compact icon={CalendarCheck} tone="var(--primary)" title="Everything is scheduled" />
       ) : (
         <div className="backlog-list">
           {backlog.map((t) => (
@@ -438,7 +438,7 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
       <aside className="planner-side">
         <section className="planner-panel">
           <div className="day-summary">
-            <ProgressRing value={pct} size={56} stroke={6} color={pct === 100 ? 'var(--green)' : undefined} label={`${pct}%`} labelSize={13} />
+            <ProgressRing value={pct} size={56} stroke={6} color={pct === 100 ? 'var(--primary)' : undefined} label={`${pct}%`} labelSize={13} />
             <div>
               <div className="t-section">{dayTasks.length === 0 ? 'Open day' : `${doneCount} of ${dayTasks.length} done`}</div>
               <div className="t-caption">

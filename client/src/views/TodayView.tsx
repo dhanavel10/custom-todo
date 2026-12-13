@@ -117,7 +117,7 @@ export const TodayView = (props: Props) => {
               </div>
             )}
           </div>
-          <ProgressRing value={pct} size={76} stroke={7} color={pct === 100 ? 'var(--green)' : undefined} label={`${pct}%`} labelSize={17} />
+          <ProgressRing value={pct} size={76} stroke={7} color={pct === 100 ? 'var(--primary)' : undefined} label={`${pct}%`} labelSize={17} />
         </div>
       </section>
 
@@ -154,7 +154,7 @@ export const TodayView = (props: Props) => {
             <EmptyState
               compact
               icon={today.length ? CheckCheck : Coffee}
-              tone={today.length ? 'var(--green)' : undefined}
+              tone={today.length ? 'var(--primary)' : undefined}
               title={today.length ? 'All clear for today' : 'A blank slate'}
               description={today.length ? 'Every task due today is complete.' : 'Add a task for today using the schedule panel.'}
             />

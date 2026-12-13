@@ -43,7 +43,7 @@
 
 .plan-dots { display: flex; flex-wrap: wrap; gap: 4px; position: relative; }
 .plan-dots i { width: 10px; height: 10px; border-radius: 3px; background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--border); transition: transform var(--dur-base) var(--ease-spring); }
-.plan-dots i.dot-completed { background: var(--green); box-shadow: none; }
+.plan-dots i.dot-completed { background: var(--primary); box-shadow: none; }
 .plan-dots i.dot-missed { background: var(--coral); box-shadow: none; }
 .plan-dots i.is-next { background: var(--surface); box-shadow: inset 0 0 0 2px var(--primary); animation: pulse-dot 2s ease-in-out infinite; color: var(--primary-soft-2); }
 .plan-dots i.dot-skeleton { animation: shimmer 1.4s linear infinite; background: linear-gradient(90deg, var(--surface-sunken), var(--surface-hover), var(--surface-sunken)); background-size: 200px 100%; box-shadow: none; }
@@ -56,8 +56,8 @@
 .plan-next-label { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); }
 .plan-next-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-next-when { font-size: 11.5px; color: var(--primary-text); font-weight: 600; white-space: nowrap; }
-.plan-next.done { color: var(--green); font-weight: 600; }
-.plan-next.done svg { color: var(--green); }
+.plan-next.done { color: var(--primary-text); font-weight: 600; }
+.plan-next.done svg { color: var(--primary-text); }
 .plan-new { align-items: center; justify-content: center; min-height: 220px; border: 1.5px dashed var(--border-strong); background: transparent; box-shadow: none; color: var(--text-3); font-size: 13px; font-weight: 600; gap: 10px; --plan-c: var(--primary); }
 .plan-new::before { display: none; }
 .plan-new:hover { border-color: var(--primary); color: var(--primary-text); background: var(--primary-soft); transform: none; box-shadow: none; }
@@ -92,7 +92,7 @@
 .plan-hero p { font-size: 13.5px; color: var(--text-2); margin-top: 6px; max-width: 560px; }
 .plan-stack { display: flex; height: 6px; border-radius: 6px; background: var(--surface-sunken); overflow: hidden; margin: 18px 0 14px; max-width: 520px; }
 .plan-stack i { height: 100%; transition: width 0.8s var(--ease-out); }
-.plan-stack .seg-done { background: var(--green); }
+.plan-stack .seg-done { background: var(--primary); }
 .plan-stack .seg-missed { background: var(--coral); }
 .plan-hero-stats { display: flex; gap: 28px; flex-wrap: wrap; }
 .plan-hero-stats > div { display: flex; flex-direction: column; }
@@ -106,14 +106,14 @@
 .pt-rail { position: relative; display: flex; justify-content: center; }
 .pt-rail::before { content: ''; position: absolute; top: 34px; bottom: -6px; width: 2px; border-radius: 2px; background: var(--border); }
 .pt-day:last-child .pt-rail::before { display: none; }
-.pt-day.is-done .pt-rail::before { background: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.pt-day.is-done .pt-rail::before { background: color-mix(in srgb, var(--primary) 45%, var(--border)); }
 .pt-node {
   position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 11px;
   display: grid; place-items: center;
   font-family: var(--font-display); font-weight: 800; font-size: 13px;
   background: var(--surface); color: var(--text-2); border: 1.5px solid var(--border-strong);
 }
-.pt-day.is-done .pt-node { background: var(--green); border-color: var(--green); color: #fff; }
+.pt-day.is-done .pt-node { background: var(--primary); border-color: var(--primary); color: #fff; }
 .pt-day.is-missed .pt-node { border-color: var(--coral); color: var(--coral); background: var(--coral-soft); }
 .pt-day.is-today .pt-node { border-color: var(--primary); color: #fff; background: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
 .pt-day-head { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 6px; }
@@ -130,6 +130,37 @@
 .concept.completed .task-title-text { color: var(--text-3); background-size: 100% 1.2px; }
 .concept.missed { border-color: color-mix(in srgb, var(--coral) 35%, var(--border)); background: linear-gradient(90deg, var(--coral-soft), transparent 50%), var(--surface); }
 .concept.is-next { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); box-shadow: 0 0 0 3px var(--primary-soft); }
+.plans-toolbar { margin-bottom: 18px; }
+.plans-search { width: 200px; }
+.plans-sort { width: 170px; }
+
+.plan-edit-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-width: 460px; }
+
+.concept-add-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 6px 6px 14px; margin-bottom: 16px;
+  background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--r-full);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-base);
+}
+.concept-add-bar:focus-within { border-style: solid; border-color: var(--primary); box-shadow: var(--focus-ring); }
+.concept-add-icon { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
+.concept-add-bar:focus-within .concept-add-icon { color: var(--primary-text); }
+.concept-add-input { flex: 1; min-width: 160px; height: 30px; border: none; outline: none; background: transparent; font-size: 13.5px; }
+.concept-add-notes { width: 180px; height: 30px; border: none; border-left: 1px solid var(--border); padding-left: 10px; outline: none; background: transparent; font-size: 12.5px; }
+
+.concept-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.concept-num {
+  width: 24px; height: 24px; border-radius: var(--r-full); flex-shrink: 0;
+  display: grid; place-items: center; font-size: 11.5px; font-weight: 600;
+  background: var(--surface-sunken); color: var(--text-muted); margin-top: 1px;
+}
+.concept.completed .concept-num { background: var(--primary-soft); color: var(--primary-text); }
+.concept-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity var(--dur-fast); }
+.concept:hover .concept-actions, .concept:focus-within .concept-actions { opacity: 1; }
+@media (hover: none) { .concept-actions { opacity: 1; } }
+.concept-edit-form { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.concept-edit-actions { display: flex; gap: 6px; }
+
 .concept-main { flex: 1; min-width: 0; }
 .concept-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 600; }
 .concept-notes { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
