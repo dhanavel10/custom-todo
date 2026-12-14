@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/quadrants.dart';
-import '../widgets/quick_add_sheet.dart';
 import '../widgets/task_card.dart';
 import '../widgets/ui.dart';
 
@@ -32,6 +32,7 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
     if (_allTasks.isEmpty) setState(() => _isLoading = true);
     try {
       final tasks = await ApiService().fetchTasks();
+      NotificationService().syncScheduledTaskNotifications(tasks);
       if (mounted) {
         setState(() {
           _allTasks = tasks;
@@ -48,6 +49,9 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
   List<Task> _getTasksForDate(DateTime date) {
     return _allTasks.where((t) {
       if (t.status == 'ARCHIVED') return false;
+      if (t.isRecurring) {
+        return t.occursOnDate(date, parseDate(t.dueAt));
+      }
       if (t.dueAt == null) {
         // Undated tasks surface on today (as "Anytime"), matching the previous behaviour
         return _isSameDay(date, DateTime.now());
@@ -58,19 +62,27 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
   }
 
   void _showAddForDay() {
-    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final isToday = _isSameDay(_selectedDate, DateTime.now());
-    showQuickAddSheet(
+    showAppSheet(
       context,
-      title: isToday ? 'Add to today' : 'Add to ${DateFormat('EEE, MMM d').format(_selectedDate)}',
-      subtitle: 'Scheduled for this day',
-      icon: Icons.event_available_rounded,
-      color: context.palette.primary,
-      hint: 'What needs to get done?',
-      onSubmit: (title) async {
-        await ApiService().createTask(title: title, dueAt: '${dateStr}T12:00:00Z');
-        refresh();
-      },
+      (ctx) => _PlannerAddSheet(
+        initialDate: _selectedDate,
+        isToday: isToday,
+        onSubmit: ({
+          required String title,
+          required DateTime scheduledAt,
+          required String recurrenceType,
+          required List<int> recurrenceDays,
+        }) async {
+          await ApiService().createTask(
+            title: title,
+            dueAt: scheduledAt.toUtc().toIso8601String(),
+            recurrenceType: recurrenceType,
+            recurrenceDays: recurrenceDays,
+          );
+          await refresh();
+        },
+      ),
     );
   }
 
@@ -89,13 +101,15 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
     refresh();
   }
 
-  Widget _card(Task t, String? time) {
+  Widget _card(Task t, String? time, String dateKey) {
+    final doneForDay = t.isCompletedOnDate(dateKey);
     final card = TaskCard(
       task: t,
       timeLabel: time,
+      isCompletedOverride: doneForDay,
       longPressOpensDetails: false,
       onToggle: (done) async {
-        await ApiService().toggleTaskComplete(t.id, done == true);
+        await ApiService().toggleTaskComplete(t.id, done == true, dateKey: t.isRecurring ? dateKey : null);
         refresh();
       },
       onMoveQuadrant: (q) async {
@@ -108,7 +122,7 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
       },
       onReschedule: (d) => _reschedule(t, d),
     );
-    if (t.isCompleted) return card;
+    if (doneForDay) return card;
     return LongPressDraggable<Task>(
       data: t,
       hapticFeedbackOnStart: true,
@@ -126,7 +140,8 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
     final now = DateTime.now();
     final days = List.generate(7, (i) => DateTime(now.year, now.month, now.day).add(Duration(days: i)));
     final dayTasks = _getTasksForDate(_selectedDate);
-    final completedCount = dayTasks.where((t) => t.isCompleted).length;
+    final selectedDateKey = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final completedCount = dayTasks.where((t) => t.isCompletedOnDate(selectedDateKey)).length;
     final totalCount = dayTasks.length;
     final progress = totalCount > 0 ? completedCount / totalCount : 0.0;
 
@@ -159,7 +174,8 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (context, idx) {
             final day = days[idx];
-            final count = _getTasksForDate(day).where((t) => !t.isCompleted).length;
+            final dayKey = DateFormat('yyyy-MM-dd').format(day);
+            final count = _getTasksForDate(day).where((t) => !t.isCompletedOnDate(dayKey)).length;
             return DragTarget<Task>(
               onWillAcceptWithDetails: (d) => !_isSameDay(parseDate(d.data.dueAt) ?? DateTime(1900), day),
               onAcceptWithDetails: (d) => _moveToDay(d.data, day),
@@ -243,7 +259,7 @@ class DayPlannerScreenState extends State<DayPlannerScreen> {
                           for (final e in groups.entries)
                             if (e.value.isNotEmpty) ...[
                               SectionLabel(e.key, icon: groupIcons[e.key], count: e.value.length),
-                              for (final t in e.value) _card(t, parseDate(t.dueAt) == null ? null : DateFormat('h:mm a').format(parseDate(t.dueAt)!)),
+                              for (final t in e.value) _card(t, parseDate(t.dueAt) == null ? null : DateFormat('h:mm a').format(parseDate(t.dueAt)!), selectedDateKey),
                             ],
                           const SizedBox(height: 10),
                           Pressable(
@@ -351,6 +367,192 @@ class _DragFeedback extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+class _PlannerAddSheet extends StatefulWidget {
+  final DateTime initialDate;
+  final bool isToday;
+  final Future<void> Function({
+    required String title,
+    required DateTime scheduledAt,
+    required String recurrenceType,
+    required List<int> recurrenceDays,
+  }) onSubmit;
+
+  const _PlannerAddSheet({
+    required this.initialDate,
+    required this.isToday,
+    required this.onSubmit,
+  });
+
+  @override
+  State<_PlannerAddSheet> createState() => _PlannerAddSheetState();
+}
+
+class _PlannerAddSheetState extends State<_PlannerAddSheet> {
+  final _ctrl = TextEditingController();
+  late TimeOfDay _time;
+  String _recurrenceType = 'NONE';
+  late List<int> _recurrenceDays;
+  bool _saving = false;
+  String? _error;
+
+  static const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  @override
+  void initState() {
+    super.initState();
+    _time = const TimeOfDay(hour: 9, minute: 0);
+    _recurrenceDays = [Task.jsWeekday(widget.initialDate)];
+    _ctrl.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _time);
+    if (picked != null && mounted) {
+      setState(() => _time = picked);
+    }
+  }
+
+  Future<void> _submit() async {
+    final title = _ctrl.text.trim();
+    if (title.isEmpty || _saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final scheduledAt = DateTime(
+      widget.initialDate.year,
+      widget.initialDate.month,
+      widget.initialDate.day,
+      _time.hour,
+      _time.minute,
+    );
+    try {
+      await widget.onSubmit(
+        title: title,
+        scheduledAt: scheduledAt,
+        recurrenceType: _recurrenceType,
+        recurrenceDays: _recurrenceType == 'WEEKLY' ? _recurrenceDays : const [],
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Could not add the task. Check your connection.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final formattedTime = _time.format(context);
+    return SheetScaffold(
+      title: widget.isToday ? 'Add to today' : 'Add to ${DateFormat('EEE, MMM d').format(widget.initialDate)}',
+      subtitle: 'Schedule a one-time or daily routine task',
+      icon: Icons.event_available_rounded,
+      iconColor: p.primary,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: _ctrl,
+          autofocus: true,
+          enabled: !_saving,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.sentences,
+          style: AppType.body(p.text).copyWith(fontSize: 16),
+          decoration: InputDecoration(
+            hintText: 'What needs to get done?',
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Radii.md), borderSide: BorderSide(color: p.primary, width: 1.6)),
+          ),
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Icon(Icons.access_time_rounded, size: 17, color: p.text3),
+          const SizedBox(width: 8),
+          Text('Time', style: AppType.caption(p.text2).copyWith(fontWeight: FontWeight.w600)),
+          const Spacer(),
+          ActionChip(
+            avatar: Icon(Icons.schedule_rounded, size: 16, color: p.primaryText),
+            label: Text(formattedTime, style: AppType.caption(p.primaryText).copyWith(fontWeight: FontWeight.w700)),
+            backgroundColor: p.primarySoft,
+            side: BorderSide(color: p.primary.withValues(alpha: 0.3)),
+            onPressed: _saving ? null : _pickTime,
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Icon(Icons.repeat_rounded, size: 17, color: p.text3),
+          const SizedBox(width: 8),
+          Text('Repeat', style: AppType.caption(p.text2).copyWith(fontWeight: FontWeight.w600)),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final opt in [
+            ('NONE', widget.isToday ? 'Today only' : 'This day'),
+            ('DAILY', 'Daily'),
+            ('WEEKLY', 'Select days'),
+          ])
+            ChoiceChip(
+              label: Text(opt.$2),
+              selected: _recurrenceType == opt.$1,
+              onSelected: _saving
+                  ? null
+                  : (_) {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _recurrenceType = opt.$1;
+                        if (_recurrenceType == 'WEEKLY' && _recurrenceDays.isEmpty) {
+                          _recurrenceDays = [Task.jsWeekday(widget.initialDate)];
+                        }
+                      });
+                    },
+            ),
+        ]),
+        if (_recurrenceType == 'WEEKLY') ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (var i = 0; i < 7; i++)
+              FilterChip(
+                label: Text(_dayNames[i]),
+                selected: _recurrenceDays.contains(i),
+                onSelected: _saving
+                    ? null
+                    : (sel) {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          if (sel) {
+                            _recurrenceDays = [..._recurrenceDays, i]..sort();
+                          } else if (_recurrenceDays.length > 1) {
+                            _recurrenceDays = _recurrenceDays.where((d) => d != i).toList();
+                          }
+                        });
+                      },
+              ),
+          ]),
+        ],
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: AppType.caption(p.coral))),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: p.primary),
+          onPressed: _ctrl.text.trim().isEmpty || _saving ? null : _submit,
+          icon: _saving
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.add_rounded, size: 20),
+          label: Text(_recurrenceType == 'NONE' ? 'Add task' : 'Add routine task'),
+        ),
+      ]),
     );
   }
 }

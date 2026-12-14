@@ -45,17 +45,31 @@ router.get('/today', async (req, res, next) => {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).toISOString();
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).toISOString();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayDow = now.getDay();
 
     const tasks = await db.prepare(`
       SELECT * FROM tasks
       WHERE user_id = ?
         AND status != 'ARCHIVED'
         AND status != 'COMPLETED'
-        AND due_at >= ? AND due_at <= ?
+        AND (
+          (due_at >= ? AND due_at <= ?)
+          OR (recurrence_type IS NOT NULL AND recurrence_type != 'NONE')
+        )
       ORDER BY due_at ASC, created_at DESC
     `).all(req.user.id, startOfDay, endOfDay);
 
-    res.json(tasks.map(formatTask));
+    const formatted = tasks.map(formatTask).filter((t) => {
+      if (!t.recurrenceType || t.recurrenceType === 'NONE') return true;
+      if (t.recurrenceCompletions.includes(todayKey)) return false;
+      if (t.dueAt && new Date(t.dueAt) > new Date(endOfDay)) return false;
+      if (t.recurrenceType === 'DAILY') return true;
+      if (t.recurrenceType === 'WEEKLY') return t.recurrenceDays.includes(todayDow);
+      return false;
+    });
+
+    res.json(formatted);
   } catch (err) {
     next(err);
   }
@@ -169,12 +183,16 @@ router.post('/', async (req, res, next) => {
       category = null,
       urgency = null,
       importance = null,
-      eisenhowerQuadrant = null
+      eisenhowerQuadrant = null,
+      recurrenceType = 'NONE',
+      recurrenceDays = null
     } = req.body;
 
     if (!title || !title.trim()) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Task title is required' } });
     }
+
+    const normalizedRecurrence = normalizeRecurrence(recurrenceType, recurrenceDays);
 
     // Run Ollama AI task classification
     const aiResult = await analyzeTaskWithAI({
@@ -209,9 +227,11 @@ router.post('/', async (req, res, next) => {
       INSERT INTO tasks (
         id, user_id, capture_id, title, description, status, priority,
         category, urgency, importance, eisenhower_quadrant, is_deadline,
-        detected_dates, ai_analysis, due_at, due_time_zone, created_at, updated_at
+        detected_dates, ai_analysis, due_at, due_time_zone,
+        recurrence_type, recurrence_days, recurrence_completions,
+        created_at, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       taskId,
       req.user.id,
@@ -229,6 +249,9 @@ router.post('/', async (req, res, next) => {
       JSON.stringify(aiResult.aiAnalysis || null),
       finalDueAt,
       dueTimeZone,
+      normalizedRecurrence.recurrenceType,
+      normalizedRecurrence.recurrenceDaysJson,
+      '[]',
       now,
       now
     );
@@ -275,9 +298,21 @@ router.patch('/:id', async (req, res, next) => {
       category,
       urgency,
       importance,
-      eisenhowerQuadrant
+      eisenhowerQuadrant,
+      recurrenceType,
+      recurrenceDays
     } = req.body;
     const now = new Date().toISOString();
+
+    const nextRecurrence = recurrenceType !== undefined || recurrenceDays !== undefined
+      ? normalizeRecurrence(
+          recurrenceType !== undefined ? recurrenceType : existing.recurrence_type,
+          recurrenceDays !== undefined ? recurrenceDays : parseJsonArray(existing.recurrence_days)
+        )
+      : {
+          recurrenceType: existing.recurrence_type || 'NONE',
+          recurrenceDaysJson: existing.recurrence_days || null
+        };
 
     let completedAt = existing.completed_at;
     let archivedAt = existing.archived_at;
@@ -308,6 +343,8 @@ router.patch('/:id', async (req, res, next) => {
           eisenhower_quadrant = COALESCE(?, eisenhower_quadrant),
           due_at = ?,
           due_time_zone = COALESCE(?, due_time_zone),
+          recurrence_type = ?,
+          recurrence_days = ?,
           completed_at = ?,
           archived_at = ?,
           updated_at = ?
@@ -323,6 +360,8 @@ router.patch('/:id', async (req, res, next) => {
       eisenhowerQuadrant !== undefined ? eisenhowerQuadrant : null,
       dueAt !== undefined ? dueAt : existing.due_at,
       dueTimeZone !== undefined ? dueTimeZone : null,
+      nextRecurrence.recurrenceType,
+      nextRecurrence.recurrenceDaysJson,
       completedAt,
       archivedAt,
       now,
@@ -477,6 +516,29 @@ router.post('/:id/complete', async (req, res, next) => {
     }
 
     const now = new Date().toISOString();
+    const recurrenceType = existing.recurrence_type || 'NONE';
+
+    if (recurrenceType !== 'NONE') {
+      const requestedDate = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date)
+        ? req.body.date
+        : now.slice(0, 10);
+      const completions = parseJsonArray(existing.recurrence_completions);
+      const idx = completions.indexOf(requestedDate);
+      if (idx >= 0) {
+        completions.splice(idx, 1);
+      } else {
+        completions.push(requestedDate);
+      }
+      await db.prepare(`
+        UPDATE tasks
+        SET recurrence_completions = ?, updated_at = ?
+        WHERE id = ? AND user_id = ?
+      `).run(JSON.stringify(completions), now, req.params.id, req.user.id);
+
+      const updated = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(req.params.id);
+      return res.json(formatTask(updated));
+    }
+
     const newStatus = existing.status === 'COMPLETED' ? 'TODO' : 'COMPLETED';
     const completedAt = newStatus === 'COMPLETED' ? now : null;
 
@@ -569,11 +631,40 @@ export function formatTask(t) {
     aiAnalysis,
     dueAt: t.due_at,
     dueTimeZone: t.due_time_zone,
+    recurrenceType: t.recurrence_type || 'NONE',
+    recurrenceDays: parseJsonArray(t.recurrence_days).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+    recurrenceCompletions: parseJsonArray(t.recurrence_completions).filter((d) => typeof d === 'string'),
     completedAt: t.completed_at,
     createdAt: t.created_at,
     updatedAt: t.updated_at,
     archivedAt: t.archived_at
   };
+}
+
+function parseJsonArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeRecurrence(type, days) {
+  const validTypes = new Set(['NONE', 'DAILY', 'WEEKLY']);
+  const recurrenceType = validTypes.has(type) ? type : 'NONE';
+  if (recurrenceType !== 'WEEKLY') {
+    return { recurrenceType, recurrenceDaysJson: null };
+  }
+  const cleanDays = Array.isArray(days)
+    ? Array.from(new Set(days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))).sort((a, b) => a - b)
+    : [];
+  if (cleanDays.length === 0) {
+    return { recurrenceType: 'NONE', recurrenceDaysJson: null };
+  }
+  return { recurrenceType: 'WEEKLY', recurrenceDaysJson: JSON.stringify(cleanDays) };
 }
 
 function formatReminder(r) {

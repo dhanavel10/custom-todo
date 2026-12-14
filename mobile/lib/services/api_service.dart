@@ -388,12 +388,16 @@ class ApiService {
     String? quadrant,
     String? priority,
     String? dueAt,
+    String? recurrenceType,
+    List<int>? recurrenceDays,
   }) async {
     final Map<String, dynamic> body = {'title': title};
     if (description != null) body['description'] = description;
     if (quadrant != null) body['eisenhowerQuadrant'] = quadrant;
     if (priority != null) body['priority'] = priority;
     if (dueAt != null) body['dueAt'] = dueAt;
+    if (recurrenceType != null) body['recurrenceType'] = recurrenceType;
+    if (recurrenceDays != null && recurrenceDays.isNotEmpty) body['recurrenceDays'] = recurrenceDays;
     final res = await _post('/api/v1/tasks', body);
     if (res.statusCode == 201 || res.statusCode == 200) {
       return Task.fromJson(jsonDecode(res.body));
@@ -401,7 +405,11 @@ class ApiService {
     throw Exception('Failed to create task');
   }
 
-  Future<void> toggleTaskComplete(String taskId, bool isCompleted) async {
+  Future<void> toggleTaskComplete(String taskId, bool isCompleted, {String? dateKey}) async {
+    if (dateKey != null) {
+      await _post('/api/v1/tasks/$taskId/complete', {'date': dateKey});
+      return;
+    }
     if (isCompleted) {
       await _post('/api/v1/tasks/$taskId/complete', {});
     } else {
@@ -492,6 +500,21 @@ class ApiService {
 
   Future<void> markAllNotificationsRead() async {
     await _post('/api/v1/notifications/read-all', {});
+  }
+
+  Future<({int leadTimeMinutes, bool enabled})> fetchNotificationPreferences() async {
+    try {
+      final res = await _get('/api/v1/me/me/preferences');
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map<String, dynamic>) {
+          final lead = int.tryParse('${data['lead_time_minutes'] ?? 15}') ?? 15;
+          final enabled = data['in_app_notifications'] == null || data['in_app_notifications'] == 1 || data['in_app_notifications'] == true;
+          return (leadTimeMinutes: lead, enabled: enabled);
+        }
+      }
+    } catch (_) {}
+    return (leadTimeMinutes: 15, enabled: true);
   }
 
   // --- Data Export ---

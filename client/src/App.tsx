@@ -353,12 +353,21 @@ export function App() {
   /* ---------------- Tasks ---------------- */
   const replaceTask = (updated: Task) => setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
 
-  const handleToggleComplete = async (task: Task) => {
-    // Optimistic: flip status immediately, reconcile with server response
-    const optimistic: Task = { ...task, status: task.status === 'COMPLETED' ? 'TODO' : 'COMPLETED' };
+  const handleToggleComplete = async (task: Task, dateKey?: string) => {
+    // Optimistic: flip status (or per-day recurrence completion) immediately
+    const isRecurring = task.recurrenceType && task.recurrenceType !== 'NONE';
+    const key = dateKey || new Date().toISOString().slice(0, 10);
+    const optimistic: Task = isRecurring
+      ? {
+          ...task,
+          recurrenceCompletions: (task.recurrenceCompletions || []).includes(key)
+            ? (task.recurrenceCompletions || []).filter((d) => d !== key)
+            : [...(task.recurrenceCompletions || []), key]
+        }
+      : { ...task, status: task.status === 'COMPLETED' ? 'TODO' : 'COMPLETED' };
     replaceTask(optimistic);
     try {
-      replaceTask(await api.tasks.complete(task.id));
+      replaceTask(await api.tasks.complete(task.id, isRecurring ? key : undefined));
     } catch (err) {
       console.error('Failed to complete task:', err);
       replaceTask(task);
@@ -480,9 +489,18 @@ export function App() {
     );
   };
 
-  const handleQuickCreateTaskForDay = async (title: string, dateIso: string) => {
+  const handleQuickCreateTaskForDay = async (
+    title: string,
+    dateIso: string,
+    recurrence?: { recurrenceType: 'NONE' | 'DAILY' | 'WEEKLY'; recurrenceDays?: number[] }
+  ) => {
     try {
-      const created = await api.tasks.create({ title, dueAt: dateIso, status: 'TODO' });
+      const created = await api.tasks.create({
+        title,
+        dueAt: dateIso,
+        status: 'TODO',
+        ...(recurrence ? { recurrenceType: recurrence.recurrenceType, recurrenceDays: recurrence.recurrenceDays } : {})
+      });
       setTasks((prev) => [created, ...prev]);
     } catch (err) {
       console.error('Failed to create task for day:', err);

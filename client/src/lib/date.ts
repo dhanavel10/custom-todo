@@ -144,3 +144,49 @@ export function greeting(now = new Date()): string {
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+export function taskOccursOnDay(
+  task: { dueAt: string | null; recurrenceType?: string; recurrenceDays?: number[] },
+  day: Date
+): boolean {
+  const rec = task.recurrenceType || 'NONE';
+  if (rec === 'NONE') {
+    if (!task.dueAt) return false;
+    const d = new Date(task.dueAt);
+    return !isNaN(d.getTime()) && isSameDay(d, day);
+  }
+  // If task has a start dueAt, don't show it on days strictly before that start date
+  if (task.dueAt) {
+    const start = new Date(task.dueAt);
+    if (!isNaN(start.getTime()) && dayDiff(day, start) < 0) {
+      return false;
+    }
+  }
+  if (rec === 'DAILY') return true;
+  if (rec === 'WEEKLY') {
+    return Array.isArray(task.recurrenceDays) && task.recurrenceDays.includes(day.getDay());
+  }
+  return false;
+}
+
+export function isTaskDoneOnDay(
+  task: { status: string; recurrenceType?: string; recurrenceCompletions?: string[] },
+  dateKey: string
+): boolean {
+  if (!task.recurrenceType || task.recurrenceType === 'NONE') {
+    return task.status === 'COMPLETED';
+  }
+  return Array.isArray(task.recurrenceCompletions) && task.recurrenceCompletions.includes(dateKey);
+}
+
+export function formatRecurrenceLabel(recurrenceType?: string, recurrenceDays?: number[]): string | null {
+  if (!recurrenceType || recurrenceType === 'NONE') return null;
+  if (recurrenceType === 'DAILY') return 'Daily';
+  if (recurrenceType === 'WEEKLY' && recurrenceDays && recurrenceDays.length > 0) {
+    if (recurrenceDays.length === 7) return 'Daily';
+    return recurrenceDays.map((d) => WEEKDAY_SHORT[d] ?? '').filter(Boolean).join(', ');
+  }
+  return null;
+}

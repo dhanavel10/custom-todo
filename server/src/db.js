@@ -101,6 +101,9 @@ export function initSqliteSchema() {
       ai_analysis TEXT,
       due_at TEXT,
       due_time_zone TEXT,
+      recurrence_type TEXT DEFAULT 'NONE',
+      recurrence_days TEXT,
+      recurrence_completions TEXT,
       completed_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -199,6 +202,11 @@ export function initSqliteSchema() {
 
     const noteCols = new Set(dbInst.prepare("PRAGMA table_info(notes)").all().map((c) => c.name));
     if (!noteCols.has('topic')) dbInst.exec('ALTER TABLE notes ADD COLUMN topic TEXT;');
+
+    const taskCols = new Set(dbInst.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name));
+    if (!taskCols.has('recurrence_type')) dbInst.exec("ALTER TABLE tasks ADD COLUMN recurrence_type TEXT DEFAULT 'NONE';");
+    if (!taskCols.has('recurrence_days')) dbInst.exec('ALTER TABLE tasks ADD COLUMN recurrence_days TEXT;');
+    if (!taskCols.has('recurrence_completions')) dbInst.exec('ALTER TABLE tasks ADD COLUMN recurrence_completions TEXT;');
   } catch (err) {
     // Column already exists or error
   }
@@ -265,6 +273,9 @@ export async function initPgSchema() {
       ai_analysis TEXT,
       due_at TEXT,
       due_time_zone TEXT,
+      recurrence_type TEXT DEFAULT 'NONE',
+      recurrence_days TEXT,
+      recurrence_completions TEXT,
       completed_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -355,6 +366,9 @@ export async function initPgSchema() {
     CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, read_at);
 
     ALTER TABLE notes ADD COLUMN IF NOT EXISTS topic TEXT;
+    ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_type TEXT DEFAULT 'NONE';
+    ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_days TEXT;
+    ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_completions TEXT;
   `);
 }
 

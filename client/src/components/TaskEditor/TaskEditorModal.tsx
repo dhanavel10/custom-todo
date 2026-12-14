@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, Hash, Sparkles, Wand2, X, CircleDot, Flag, SquarePen, Plus } from 'lucide-react';
-import type { Task, TaskPriority, TaskStatus, EisenhowerQuadrant } from '../../types';
+import { CalendarClock, Hash, Sparkles, Wand2, X, CircleDot, Flag, SquarePen, Plus, Repeat } from 'lucide-react';
+import type { Task, TaskPriority, TaskStatus, EisenhowerQuadrant, RecurrenceType } from '../../types';
 import { QUADRANTS } from '../../lib/quadrants';
-import { addDays, startOfDay, toLocalInput } from '../../lib/date';
+import { WEEKDAY_SHORT, addDays, startOfDay, toLocalInput } from '../../lib/date';
 import { Button, Dialog, Kbd, Segmented, isMac } from '../ui';
 import './TaskEditor.css';
 
@@ -37,6 +37,8 @@ export const TaskEditorModal = ({ task, isOpen, onClose, onSave, onReanalyze, ca
   const [category, setCategory] = useState('');
   const [quadrant, setQuadrant] = useState<EisenhowerQuadrant | 'AUTO'>('AUTO');
   const [dueAt, setDueAt] = useState('');
+  const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>('NONE');
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -52,6 +54,8 @@ export const TaskEditorModal = ({ task, isOpen, onClose, onSave, onReanalyze, ca
     setCategory(task?.category || '');
     setQuadrant(task?.eisenhowerQuadrant || 'AUTO');
     setDueAt(task?.dueAt ? toLocalInput(new Date(task.dueAt)) : '');
+    setRecurrenceType(task?.recurrenceType || 'NONE');
+    setRecurrenceDays(task?.recurrenceDays?.length ? task.recurrenceDays : [new Date().getDay()]);
     setTimeout(() => {
       const el = titleRef.current;
       if (el) {
@@ -81,7 +85,9 @@ export const TaskEditorModal = ({ task, isOpen, onClose, onSave, onReanalyze, ca
         priority: priority || null,
         category: category.trim() || undefined,
         eisenhowerQuadrant: quadrant === 'AUTO' ? undefined : quadrant,
-        dueAt: dueAt ? new Date(dueAt).toISOString() : null
+        dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+        recurrenceType,
+        recurrenceDays: recurrenceType === 'WEEKLY' ? recurrenceDays : []
       });
     } finally {
       setIsSaving(false);
@@ -244,6 +250,56 @@ export const TaskEditorModal = ({ task, isOpen, onClose, onSave, onReanalyze, ca
             </span>
             <Segmented size="sm" value={priority ?? 'NONE'} onChange={(v) => setPriority(v === 'NONE' ? null : (v as TaskPriority))} items={PRIORITIES} />
           </div>
+        </div>
+
+        <div className="te-section">
+          <div className="te-label">
+            <Repeat /> Repeat
+          </div>
+          <Segmented
+            size="sm"
+            value={recurrenceType}
+            onChange={(v) => {
+              const next = v as RecurrenceType;
+              setRecurrenceType(next);
+              if (next !== 'NONE' && !dueAt) {
+                setDueAt(at(today, 9));
+              }
+              if (next === 'WEEKLY' && recurrenceDays.length === 0) {
+                setRecurrenceDays([new Date().getDay()]);
+              }
+            }}
+            items={[
+              { value: 'NONE', label: 'Current day only' },
+              { value: 'DAILY', label: 'Daily' },
+              { value: 'WEEKLY', label: 'Select days' }
+            ]}
+          />
+          {recurrenceType === 'WEEKLY' && (
+            <div className="te-days" role="group" aria-label="Repeat on days">
+              {WEEKDAY_SHORT.map((label, idx) => {
+                const active = recurrenceDays.includes(idx);
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`chip ${active ? 'is-active' : ''}`}
+                    onClick={() =>
+                      setRecurrenceDays((prev) =>
+                        prev.includes(idx)
+                          ? prev.length > 1
+                            ? prev.filter((d) => d !== idx)
+                            : prev
+                          : [...prev, idx].sort((a, b) => a - b)
+                      )
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {isEditing && task?.aiAnalysis && (

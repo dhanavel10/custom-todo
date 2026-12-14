@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'services/api_service.dart';
+import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/main_screen.dart';
 import 'screens/login_screen.dart';
@@ -20,6 +21,7 @@ void main() async {
 
   // Initialize API service and verify existing session
   await ApiService().init();
+  await NotificationService().init();
 
   runApp(const IntelligentTodoApp());
 }

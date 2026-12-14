@@ -39,6 +39,8 @@
 .te-due { display: flex; gap: 4px; }
 .te-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .te-chips .chip { height: 24px; font-size: 11.5px; padding: 0 9px; }
+.te-days { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.te-days .chip { height: 28px; font-size: 12px; padding: 0 10px; }
 .te-ai { margin-top: 18px; }
 .task-editor .segmented { width: 100%; }
 .task-editor .segmented-item { flex: 1; justify-content: center; padding: 0 6px; }

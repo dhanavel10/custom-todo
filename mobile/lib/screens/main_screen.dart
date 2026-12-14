@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../models/ai_status.dart';
 import '../models/user.dart';
 import '../theme/app_theme.dart';
@@ -54,6 +55,15 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _fetchAppMeta() async {
     final status = await ApiService().getAIStatus();
     final notifs = await ApiService().fetchNotifications();
+    try {
+      final prefs = await ApiService().fetchNotificationPreferences();
+      final tasks = await ApiService().fetchTasks();
+      await NotificationService().syncScheduledTaskNotifications(
+        tasks,
+        leadTimeMinutes: prefs.leadTimeMinutes,
+        enabled: prefs.enabled,
+      );
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _aiStatus = status;

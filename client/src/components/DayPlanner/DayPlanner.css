@@ -143,6 +143,18 @@
 .week-card-time { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); }
 .week-card-title { font-size: 12.5px; font-weight: 520; line-height: 1.3; overflow-wrap: anywhere; }
 
+.planner-repeat {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.planner-repeat-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-2);
+}
+.planner-repeat-label svg { width: 12px; height: 12px; color: var(--text-3); }
+.planner-repeat-chips, .planner-repeat-days { display: flex; flex-wrap: wrap; gap: 5px; }
+.planner-repeat-chips .chip, .planner-repeat-days .chip { height: 26px; font-size: 11.5px; padding: 0 9px; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
   .planner-day, .planner-week-wrap { grid-template-columns: minmax(0, 1fr); }

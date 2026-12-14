@@ -15,6 +15,7 @@ class TaskCard extends StatelessWidget {
   final ValueChanged<DateTime?>? onReschedule;
   final bool hideQuadrant;
   final String? timeLabel;
+  final bool? isCompletedOverride;
   /// Set false when an ancestor uses long-press (e.g. drag to reschedule).
   final bool longPressOpensDetails;
 
@@ -27,6 +28,7 @@ class TaskCard extends StatelessWidget {
     this.onReschedule,
     this.hideQuadrant = false,
     this.timeLabel,
+    this.isCompletedOverride,
     this.longPressOpensDetails = true,
   });
 
@@ -43,7 +45,7 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final done = task.isCompleted;
+    final done = isCompletedOverride ?? task.isCompleted;
     final q = quadrantFor(task.eisenhowerQuadrant);
     final qColor = q?.colorOf(p) ?? p.borderStrong;
 
@@ -91,6 +93,7 @@ class TaskCard extends StatelessWidget {
                       child: Wrap(spacing: 5, runSpacing: 5, children: [
                         if (!hideQuadrant) QuadrantTag(task.eisenhowerQuadrant),
                         if (task.dueAt != null) DueTag(task),
+                        if (task.recurrenceLabel != null) Tag(task.recurrenceLabel!, icon: Icons.repeat_rounded, color: p.primary),
                         if (task.category != null && task.category!.isNotEmpty) Tag(task.category!, icon: Icons.tag_rounded, outline: true),
                         if (task.aiAnalysis != null) Tag(task.aiAnalysis!.source == 'ollama' ? 'AI' : 'NLP', icon: Icons.auto_awesome_rounded, color: p.ai),
                       ]),

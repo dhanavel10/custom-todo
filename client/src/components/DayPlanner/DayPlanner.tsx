@@ -1,18 +1,22 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, CalendarDays, Inbox, Trash2, Ellipsis, Pencil, CalendarClock, GripVertical, Sun, Rows3, Columns3, ArrowRight, CalendarCheck } from 'lucide-react';
-import type { Task } from '../../types';
-import { addDays, formatTime, isSameDay, startOfDay, startOfWeek, toDateKey } from '../../lib/date';
+import { ChevronLeft, ChevronRight, Plus, CalendarDays, Inbox, Trash2, Ellipsis, Pencil, CalendarClock, GripVertical, Sun, Rows3, Columns3, ArrowRight, CalendarCheck, Repeat } from 'lucide-react';
+import type { RecurrenceType, Task } from '../../types';
+import { WEEKDAY_SHORT, addDays, formatRecurrenceLabel, formatTime, isSameDay, isTaskDoneOnDay, startOfDay, startOfWeek, taskOccursOnDay, toDateKey } from '../../lib/date';
 import { quadrantOf } from '../../lib/quadrants';
 import { Button, EmptyState, IconButton, Menu, MenuItem, MenuSep, ProgressRing, QuadrantTag, RescheduleMenu, Segmented, TaskCheck } from '../ui';
 import './DayPlanner.css';
 
 interface DayPlannerProps {
   tasks: Task[];
-  onToggleComplete: (task: Task) => void;
+  onToggleComplete: (task: Task, dateKey?: string) => void;
   onEditTask: (task: Task) => void;
   onDeleteTask: (id: string) => void;
   onUpdateTaskDate: (taskId: string, dateIso: string | null) => Promise<void>;
-  onQuickCreateTask: (title: string, dateIso: string) => Promise<void>;
+  onQuickCreateTask: (
+    title: string,
+    dateIso: string,
+    recurrence?: { recurrenceType: RecurrenceType; recurrenceDays?: number[] }
+  ) => Promise<void>;
 }
 
 type PlannerViewMode = 'day' | 'week';
@@ -67,6 +71,8 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
   const [viewMode, setViewMode] = useState<PlannerViewMode>('day');
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('09:00');
+  const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>('NONE');
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>(() => [new Date().getDay()]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropMin, setDropMin] = useState<number | null>(null);
@@ -83,28 +89,49 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
   const selectedKey = toDateKey(selectedDate);
   const isToday = isSameDay(selectedDate, now);
 
+  const weekStart = startOfWeek(selectedDate);
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+
   const { byDay, backlog } = useMemo(() => {
     const map = new Map<string, Task[]>();
     const unscheduled: Task[] = [];
+    const visibleDays = [selectedDate, ...weekDays];
+    const seenKeys = new Set<string>();
+    const uniqueDays: Date[] = [];
+    for (const d of visibleDays) {
+      const k = toDateKey(d);
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        uniqueDays.push(d);
+        map.set(k, []);
+      }
+    }
+
     for (const t of tasks) {
       if (t.status === 'ARCHIVED') continue;
-      const key = dayKeyOf(t);
-      if (!key || isNaN(new Date(t.dueAt!).getTime())) {
-        if (t.status !== 'COMPLETED') unscheduled.push(t);
+      const isRecurring = t.recurrenceType && t.recurrenceType !== 'NONE';
+      if (!isRecurring) {
+        const key = dayKeyOf(t);
+        if (!key || isNaN(new Date(t.dueAt!).getTime())) {
+          if (t.status !== 'COMPLETED') unscheduled.push(t);
+          continue;
+        }
+        if (map.has(key)) map.get(key)!.push(t);
         continue;
       }
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(t);
+      for (const d of uniqueDays) {
+        if (taskOccursOnDay(t, d)) {
+          map.get(toDateKey(d))!.push(t);
+        }
+      }
     }
-    for (const list of map.values()) list.sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!));
+    const timeKey = (t: Task) => (t.dueAt ? minutesOf(new Date(t.dueAt)) : DEFAULT_HOUR * 60);
+    for (const list of map.values()) list.sort((a, b) => timeKey(a) - timeKey(b));
     return { byDay: map, backlog: unscheduled };
-  }, [tasks]);
-
-  const weekStart = startOfWeek(selectedDate);
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  }, [tasks, selectedDate, weekDays]);
 
   const dayTasks = useMemo(() => byDay.get(selectedKey) ?? [], [byDay, selectedKey]);
-  const doneCount = dayTasks.filter((t) => t.status === 'COMPLETED').length;
+  const doneCount = dayTasks.filter((t) => isTaskDoneOnDay(t, selectedKey)).length;
   const pct = dayTasks.length ? Math.round((doneCount / dayTasks.length) * 100) : 0;
   const blocks = useMemo(() => layoutBlocks(dayTasks), [dayTasks]);
 
@@ -149,8 +176,12 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
     d.setHours(h ?? DEFAULT_HOUR, m ?? 0, 0, 0);
     setIsSubmitting(true);
     try {
-      await onQuickCreateTask(title.trim(), d.toISOString());
+      await onQuickCreateTask(title.trim(), d.toISOString(), {
+        recurrenceType,
+        recurrenceDays: recurrenceType === 'WEEKLY' ? recurrenceDays : undefined
+      });
       setTitle('');
+      setRecurrenceType('NONE');
     } finally {
       setIsSubmitting(false);
     }
@@ -285,7 +316,7 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
       {weekDays.map((d) => {
         const key = toDateKey(d);
         const list = byDay.get(key) ?? [];
-        const open = list.filter((t) => t.status !== 'COMPLETED').length;
+        const open = list.filter((t) => !isTaskDoneOnDay(t, key)).length;
         const done = list.length - open;
         return (
           <button
@@ -394,10 +425,12 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
             )}
 
             {blocks.map(({ t, start, lane, lanes }) => {
-              const done = t.status === 'COMPLETED';
+              const done = isTaskDoneOnDay(t, selectedKey);
               const q = quadrantOf(t.eisenhowerQuadrant);
               const top = Math.min((start / 60) * HOUR_H, 24 * HOUR_H - (BLOCK_MIN / 60) * HOUR_H);
-              const overdue = !done && new Date(t.dueAt!) < now;
+              const isRecurring = t.recurrenceType && t.recurrenceType !== 'NONE';
+              const recLabel = formatRecurrenceLabel(t.recurrenceType, t.recurrenceDays);
+              const overdue = !done && !isRecurring && new Date(t.dueAt!) < now;
               return (
                 <div
                   key={t.id}
@@ -415,13 +448,14 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
                   }}
                   {...dragProps(t)}
                 >
-                  <TaskCheck size="sm" checked={done} onToggle={() => onToggleComplete(t)} quadrant={t.eisenhowerQuadrant} />
+                  <TaskCheck size="sm" checked={done} onToggle={() => onToggleComplete(t, selectedKey)} quadrant={t.eisenhowerQuadrant} />
                   <div className="block-main">
                     <span className="block-title">
                       <span className="task-title-text">{t.title}</span>
                     </span>
                     <span className="block-time">
                       {formatTime(new Date(t.dueAt!))}
+                      {recLabel ? ` · ↻ ${recLabel}` : ''}
                       {t.category ? ` · ${t.category}` : ''}
                     </span>
                   </div>
@@ -451,6 +485,57 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
             <input ref={addInputRef} className="inline-add-input" placeholder={`Add to ${isToday ? 'today' : selectedDate.toLocaleDateString([], { weekday: 'short' })}…`} value={title} onChange={(e) => setTitle(e.target.value)} disabled={isSubmitting} aria-label="New task title" />
             <input type="time" className="input input-sm inline-add-time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" />
           </form>
+          <div className="planner-repeat">
+            <span className="planner-repeat-label">
+              <Repeat /> Repeat
+            </span>
+            <div className="planner-repeat-chips">
+              {[
+                { value: 'NONE' as RecurrenceType, label: isToday ? 'Today only' : 'This day' },
+                { value: 'DAILY' as RecurrenceType, label: 'Daily' },
+                { value: 'WEEKLY' as RecurrenceType, label: 'Select days' }
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`chip ${recurrenceType === opt.value ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setRecurrenceType(opt.value);
+                    if (opt.value === 'WEEKLY' && recurrenceDays.length === 0) {
+                      setRecurrenceDays([selectedDate.getDay()]);
+                    }
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {recurrenceType === 'WEEKLY' && (
+              <div className="planner-repeat-days">
+                {WEEKDAY_SHORT.map((label, idx) => {
+                  const active = recurrenceDays.includes(idx);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      className={`chip ${active ? 'is-active' : ''}`}
+                      onClick={() =>
+                        setRecurrenceDays((prev) =>
+                          prev.includes(idx)
+                            ? prev.length > 1
+                              ? prev.filter((d) => d !== idx)
+                              : prev
+                            : [...prev, idx].sort((a, b) => a - b)
+                        )
+                      }
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <div className="quick-add-foot">
             <span className="t-meta">Tip: click an hour on the timeline to prefill the time.</span>
             <Button type="submit" form="planner-add" size="sm" variant="primary" disabled={!title.trim()} loading={isSubmitting}>
@@ -512,7 +597,8 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
                   <div className="week-free">Free</div>
                 ) : (
                   list.map((t) => {
-                    const done = t.status === 'COMPLETED';
+                    const done = isTaskDoneOnDay(t, key);
+                    const recLabel = formatRecurrenceLabel(t.recurrenceType, t.recurrenceDays);
                     return (
                       <div
                         key={t.id}
@@ -521,9 +607,12 @@ export const DayPlanner: React.FC<DayPlannerProps> = ({ tasks, onToggleComplete,
                         onClick={() => onEditTask(t)}
                         {...dragProps(t)}
                       >
-                        <TaskCheck size="sm" checked={done} onToggle={() => onToggleComplete(t)} quadrant={t.eisenhowerQuadrant} />
+                        <TaskCheck size="sm" checked={done} onToggle={() => onToggleComplete(t, key)} quadrant={t.eisenhowerQuadrant} />
                         <div className="week-card-main">
-                          <span className="week-card-time">{formatTime(new Date(t.dueAt!))}</span>
+                          <span className="week-card-time">
+                            {formatTime(new Date(t.dueAt!))}
+                            {recLabel ? ` · ↻` : ''}
+                          </span>
                           <span className="week-card-title">
                             <span className="task-title-text">{t.title}</span>
                           </span>

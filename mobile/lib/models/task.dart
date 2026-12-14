@@ -39,6 +39,9 @@ class Task {
   final bool isDeadline;
   final TaskAIAnalysis? aiAnalysis;
   final String? dueAt;
+  final String recurrenceType;
+  final List<int> recurrenceDays;
+  final List<String> recurrenceCompletions;
   final String? completedAt;
   final String createdAt;
   final String updatedAt;
@@ -58,12 +61,49 @@ class Task {
     this.isDeadline = false,
     this.aiAnalysis,
     this.dueAt,
+    this.recurrenceType = 'NONE',
+    this.recurrenceDays = const [],
+    this.recurrenceCompletions = const [],
     this.completedAt,
     required this.createdAt,
     required this.updatedAt,
   });
 
   bool get isCompleted => status == 'COMPLETED';
+  bool get isRecurring => recurrenceType != 'NONE';
+
+  bool isCompletedOnDate(String dateKey) {
+    if (!isRecurring) return isCompleted;
+    return recurrenceCompletions.contains(dateKey);
+  }
+
+  /// Weekday index matching JS Date.getDay(): 0 = Sun .. 6 = Sat.
+  static int jsWeekday(DateTime d) => d.weekday % 7;
+
+  bool occursOnDate(DateTime date, DateTime? parsedDue) {
+    if (!isRecurring) {
+      if (parsedDue == null) return false;
+      return parsedDue.year == date.year && parsedDue.month == date.month && parsedDue.day == date.day;
+    }
+    if (parsedDue != null) {
+      final startDay = DateTime(parsedDue.year, parsedDue.month, parsedDue.day);
+      final targetDay = DateTime(date.year, date.month, date.day);
+      if (targetDay.isBefore(startDay)) return false;
+    }
+    if (recurrenceType == 'DAILY') return true;
+    if (recurrenceType == 'WEEKLY') return recurrenceDays.contains(jsWeekday(date));
+    return false;
+  }
+
+  String? get recurrenceLabel {
+    if (recurrenceType == 'DAILY') return 'Daily';
+    if (recurrenceType == 'WEEKLY' && recurrenceDays.isNotEmpty) {
+      if (recurrenceDays.length == 7) return 'Daily';
+      const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      return recurrenceDays.map((d) => (d >= 0 && d < 7) ? names[d] : '').where((s) => s.isNotEmpty).join(', ');
+    }
+    return null;
+  }
 
   factory Task.fromJson(Map<String, dynamic> json) {
     return Task(
@@ -83,6 +123,9 @@ class Task {
           ? TaskAIAnalysis.fromJson(json['aiAnalysis'])
           : null,
       dueAt: json['dueAt']?.toString(),
+      recurrenceType: json['recurrenceType']?.toString() ?? 'NONE',
+      recurrenceDays: (json['recurrenceDays'] as List?)?.map((e) => int.tryParse(e.toString()) ?? -1).where((d) => d >= 0 && d <= 6).toList() ?? const [],
+      recurrenceCompletions: (json['recurrenceCompletions'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       completedAt: json['completedAt']?.toString(),
       createdAt: json['createdAt']?.toString() ?? DateTime.now().toIso8601String(),
       updatedAt: json['updatedAt']?.toString() ?? DateTime.now().toIso8601String(),
@@ -109,6 +152,9 @@ class Task {
       isDeadline: isDeadline,
       aiAnalysis: aiAnalysis,
       dueAt: dueAt,
+      recurrenceType: recurrenceType,
+      recurrenceDays: recurrenceDays,
+      recurrenceCompletions: recurrenceCompletions,
       completedAt: completedAt ?? this.completedAt,
       createdAt: createdAt,
       updatedAt: updatedAt,

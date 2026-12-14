@@ -216,8 +216,8 @@ export const api = {
       request<Task>(`/tasks/${id}/quadrant`, { method: 'PATCH', body: JSON.stringify({ quadrant }) }),
     reanalyze: (id: string) =>
       request<Task>(`/tasks/${id}/analyze`, { method: 'POST' }),
-    complete: (id: string) =>
-      request<Task>(`/tasks/${id}/complete`, { method: 'POST' }),
+    complete: (id: string, date?: string) =>
+      request<Task>(`/tasks/${id}/complete`, { method: 'POST', body: JSON.stringify(date ? { date } : {}) }),
     delete: (id: string) =>
       request<void>(`/tasks/${id}`, { method: 'DELETE' }),
     addReminder: (taskId: string, remindAt: string, channel = 'IN_APP') =>

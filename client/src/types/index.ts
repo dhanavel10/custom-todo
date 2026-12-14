@@ -1,5 +1,6 @@
 export type TaskStatus = 'INBOX' | 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'ARCHIVED';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | null;
+export type RecurrenceType = 'NONE' | 'DAILY' | 'WEEKLY';
 export type ItemType = 'TASK' | 'NOTE' | 'UNKNOWN';
 export type ParseStatus = 'NOT_PROCESSED' | 'PROCESSED' | 'NEEDS_REVIEW' | 'FAILED';
 
@@ -98,6 +99,9 @@ export interface Task {
   aiAnalysis?: TaskAIAnalysis | null;
   dueAt: string | null;
   dueTimeZone: string | null;
+  recurrenceType?: RecurrenceType;
+  recurrenceDays?: number[];
+  recurrenceCompletions?: string[];
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
