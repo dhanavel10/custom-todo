@@ -100,17 +100,17 @@ class Palette extends ThemeExtension<Palette> {
   );
 
   static const dark = Palette(
-    bg: Color(0xFF0E0F13),
-    bgSubtle: Color(0xFF121318),
-    surface: Color(0xFF16171D),
-    surface2: Color(0xFF1B1C23),
-    sunken: Color(0xFF0B0C0F),
-    border: Color(0xFF26272F),
-    borderSubtle: Color(0xFF1F2028),
-    borderStrong: Color(0xFF363743),
-    text: Color(0xFFECECF1),
-    text2: Color(0xFFA4A4AF),
-    text3: Color(0xFF6D6D79),
+    bg: Color(0xFF000000),
+    bgSubtle: Color(0xFF070707),
+    surface: Color(0xFF0D0D0D),
+    surface2: Color(0xFF141414),
+    sunken: Color(0xFF050505),
+    border: Color(0xFF1F1F1F),
+    borderSubtle: Color(0xFF161616),
+    borderStrong: Color(0xFF2E2E2E),
+    text: Color(0xFFF2F2F2),
+    text2: Color(0xFFA3A3A3),
+    text3: Color(0xFF6E6E6E),
     primary: Color(0xFF7C6CFF),
     primarySoft: Color(0x217C6CFF),
     primaryText: Color(0xFFA99FFF),
@@ -119,7 +119,7 @@ class Palette extends ThemeExtension<Palette> {
     coral: Color(0xFFFF6B5F),
     green: Color(0xFF3DD68C),
     slate: Color(0xFF8F93A6),
-    overlay: Color(0x9E040408),
+    overlay: Color(0xB3000000),
   );
 
   bool get isDark => bg.computeLuminance() < 0.2;

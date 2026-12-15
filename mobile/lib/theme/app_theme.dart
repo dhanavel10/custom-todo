@@ -163,7 +163,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: b == Brightness.dark ? const Color(0xFF272832) : const Color(0xFF1B1A21),
+        backgroundColor: b == Brightness.dark ? const Color(0xFF1A1A1A) : const Color(0xFF1B1A21),
         contentTextStyle: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w500, color: Colors.white),
         actionTextColor: const Color(0xFFB9B0FF),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
