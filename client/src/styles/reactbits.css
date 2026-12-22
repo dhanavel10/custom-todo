@@ -1,0 +1,4 @@
+/* Tailwind for React Bits blocks. Preflight stays off so the app stylesheet keeps control. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
