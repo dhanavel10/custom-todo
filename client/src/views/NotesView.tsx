@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { formatRelativeDate } from '../lib/date';
 import { stripMarkdown } from '../lib/markdown';
 import { getCustomTopics, getTopicMeta, groupNotesByTopic, resolveNoteTopic, SUPER_TOPICS } from '../lib/noteTopics';
+import { getClickStats, recordClick } from '../lib/clickTracker';
 import { Button, EmptyState, IconButton, Menu, MenuItem, MenuLabel, MenuSep, Segmented, Skeleton, useToast } from '../components/ui';
 import '../components/NoteEditor/Notes.css';
 
@@ -177,6 +178,12 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
   const [archived, setArchived] = useState<Note[] | null>(null);
   const [creatingCat, setCreatingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
+  const [clickStats, setClickStats] = useState(() => getClickStats('ideapad'));
+
+  const trackClick = (category: string) => {
+    recordClick('ideapad', category);
+    setClickStats(getClickStats('ideapad'));
+  };
 
   const active = useMemo(() => notes.filter((n) => !n.isArchived), [notes]);
   const customTopics = useMemo(() => getCustomTopics(notes), [notes]);
@@ -268,7 +275,13 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
     if (tab === 'archived') setArchived((prev) => (prev ?? []).filter((x) => x.id !== n.id));
   };
 
+  const handleOpenNote = (n: Note) => {
+    trackClick(resolveNoteTopic(n).topic);
+    onOpen(n);
+  };
+
   const createInTopic = () => {
+    if (activeTopic !== 'ALL') trackClick(activeTopic);
     onCreate(activeTopic !== 'ALL' ? activeTopic : undefined);
   };
 
@@ -276,11 +289,14 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
     e.preventDefault();
     const trimmed = newCatName.trim();
     if (!trimmed) return;
+    trackClick(trimmed);
     setCreatingCat(false);
     setNewCatName('');
     setSelectedTopic(trimmed);
     onCreate(trimmed);
   };
+
+  const favMeta = clickStats.favCategory ? getTopicMeta(clickStats.favCategory.name) : null;
 
   const renderCard = (n: Note, i: number, showTopicBadge: boolean) => (
     <NoteCard
@@ -289,7 +305,7 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
       customTopics={customTopics}
       index={i}
       showTopicBadge={showTopicBadge}
-      onOpen={() => onOpen(n)}
+      onOpen={() => handleOpenNote(n)}
       onMoveTopic={(topic) => void moveTopic(n, topic)}
       onPin={tab !== 'archived' ? () => pin(n) : undefined}
       onArchive={() => archive(n)}
@@ -299,6 +315,38 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
 
   return (
     <div className="view-enter">
+      <div className="notes-overview">
+        <div>
+          <b className="t-num">{active.length}</b>
+          <span>{active.length === 1 ? 'note' : 'notes'}</span>
+        </div>
+        <div>
+          <b className="t-num">{topicSummary.length}</b>
+          <span>{topicSummary.length === 1 ? 'category' : 'categories'}</span>
+        </div>
+        <div>
+          <b className="t-num">{clickStats.totalClicks}</b>
+          <span>clicks (7d)</span>
+        </div>
+        <div className="notes-overview-fav">
+          {favMeta && clickStats.favCategory ? (
+            <button
+              type="button"
+              className={`notes-fav-pill tag tag-${favMeta.tone}`}
+              onClick={() => setSelectedTopic(activeTopic === clickStats.favCategory!.name ? 'ALL' : clickStats.favCategory!.name)}
+              title={`Filter by ${clickStats.favCategory.name}`}
+            >
+              <favMeta.icon />
+              <span>{clickStats.favCategory.name}</span>
+              <em className="t-num">{clickStats.favCategory.clicks}</em>
+            </button>
+          ) : (
+            <b className="t-num">—</b>
+          )}
+          <span>fav category (7d)</span>
+        </div>
+      </div>
+
       <div className="toolbar">
         <div className="toolbar-left">
           <Segmented
@@ -338,7 +386,11 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
                 <button
                   key={group.topic}
                   className={`chip ${activeTopic === group.topic ? 'is-active' : ''}`}
-                  onClick={() => setSelectedTopic(activeTopic === group.topic ? 'ALL' : group.topic)}
+                  onClick={() => {
+                    const next = activeTopic === group.topic ? 'ALL' : group.topic;
+                    if (next !== 'ALL') trackClick(group.topic);
+                    setSelectedTopic(next);
+                  }}
                 >
                   <Icon />
                   <span>{group.topic}</span>
@@ -457,7 +509,10 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
                           size="sm"
                           label={`New in ${group.topic}`}
                           tipPos="left"
-                          onClick={() => onCreate(group.topic)}
+                          onClick={() => {
+                            trackClick(group.topic);
+                            onCreate(group.topic);
+                          }}
                         />
                       )}
                     </div>

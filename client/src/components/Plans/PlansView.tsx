@@ -3,6 +3,7 @@ import { Plus, Trash2, GraduationCap, Ellipsis, ArrowUpRight, BookOpenCheck, Spa
 import type { NewPlanItem, Plan, PlanSummary } from '../../types';
 import { api } from '../../lib/api';
 import { nextItem, planStatus, type PlanStatus } from '../../lib/plans';
+import { getClickStats, recordClick } from '../../lib/clickTracker';
 import { Button, EmptyState, IconButton, Menu, MenuItem, ProgressRing, SearchField, Segmented, Skeleton, useConfirm } from '../ui';
 import { NewPlanDialog } from './NewPlanDialog';
 import './Plans.css';
@@ -26,6 +27,21 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [query, setQuery] = useState('');
+  const [clickStats, setClickStats] = useState(() => getClickStats('studyplan'));
+
+  const handleOpen = (plan: PlanSummary) => {
+    recordClick('studyplan', plan.title, plan.id);
+    setClickStats(getClickStats('studyplan'));
+    onOpen(plan.id);
+  };
+
+  const favPlan = useMemo(() => {
+    if (!clickStats.favCategory) return null;
+    const match = plans.find((p) =>
+      clickStats.favCategory?.itemId ? p.id === clickStats.favCategory.itemId : p.title === clickStats.favCategory?.name
+    );
+    return match ? { id: match.id, title: match.title, clicks: clickStats.favCategory.clicks } : null;
+  }, [clickStats.favCategory, plans]);
 
   // Load concept-level detail for each topic so cards can show the next concept and progress dots
   const signature = useMemo(() => plans.map((p) => `${p.id}:${p.completedItems}:${p.totalItems}:${p.updatedAt}`).join('|'), [plans]);
@@ -114,6 +130,29 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
               <b className="t-num">{totals.completedTopics}</b>
               <span>completed {totals.completedTopics === 1 ? 'topic' : 'topics'}</span>
             </div>
+            <div>
+              <b className="t-num">{clickStats.totalClicks}</b>
+              <span>clicks (7d)</span>
+            </div>
+            <div className="plans-overview-fav">
+              {favPlan ? (
+                <button
+                  type="button"
+                  className="plans-fav-pill tag tag-primary"
+                  onClick={() => handleOpen(plans.find((p) => p.id === favPlan.id)!)}
+                  title={`Open ${favPlan.title}`}
+                >
+                  <Sparkles />
+                  <span>{favPlan.title}</span>
+                  <em className="t-num">{favPlan.clicks}</em>
+                </button>
+              ) : clickStats.favCategory ? (
+                <b className="plans-fav-text">{clickStats.favCategory.name}</b>
+              ) : (
+                <b className="t-num">—</b>
+              )}
+              <span>fav topic (7d)</span>
+            </div>
             <div className="plans-overview-bar">
               <span className="progress">
                 <span className="progress-fill" style={{ width: `${totals.pct}%`, display: 'block' }} />
@@ -191,10 +230,10 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
                 key={plan.id}
                 className={`plan-card status-${st.key}`}
                 style={{ ['--plan-c' as string]: st.tone, animationDelay: `${i * 40}ms` }}
-                onClick={() => onOpen(plan.id)}
+                onClick={() => handleOpen(plan)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && onOpen(plan.id)}
+                onKeyDown={(e) => e.key === 'Enter' && handleOpen(plan)}
               >
                 <header className="plan-card-head">
                   <span className={`tag tag-sm tag-dot ${st.tag}`}>
@@ -208,7 +247,7 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
                             icon={ArrowUpRight}
                             onSelect={() => {
                               close();
-                              onOpen(plan.id);
+                              handleOpen(plan);
                             }}
                           >
                             Open topic
