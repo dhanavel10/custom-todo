@@ -25,7 +25,7 @@ import { NotesView } from './views/NotesView';
 import { CsvView } from './views/CsvView';
 import { CsvEditor } from './components/CsvManager/CsvEditor';
 import type { TaskActions } from './views/types';
-import { isSameDay } from './lib/date';
+import { isSameDay, isTaskOverdue, listCompletionKey } from './lib/date';
 import { getCustomTopics } from './lib/noteTopics';
 import type { Task, Capture, Note, Notification, User as UserType, UserPreferences, EisenhowerQuadrant, AIStatus, Plan, PlanSummary, PlanItem, NewPlanItem, PreferencesUpdate, CsvFile, CsvFileSummary } from './types';
 
@@ -354,9 +354,10 @@ export function App() {
   const replaceTask = (updated: Task) => setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
 
   const handleToggleComplete = async (task: Task, dateKey?: string) => {
-    // Optimistic: flip status (or per-day recurrence completion) immediately
+    // Optimistic: flip status (or per-day recurrence completion) immediately.
+    // List pages omit a day, so use the local calendar day — UTC would miss the planner.
     const isRecurring = task.recurrenceType && task.recurrenceType !== 'NONE';
-    const key = dateKey || new Date().toISOString().slice(0, 10);
+    const key = dateKey || listCompletionKey(task);
     const optimistic: Task = isRecurring
       ? {
           ...task,
@@ -592,7 +593,7 @@ export function App() {
     endToday.setHours(23, 59, 59, 999);
     return {
       today: open.filter((t) => isSameDay(new Date(t.dueAt!), now)).length,
-      overdue: open.filter((t) => new Date(t.dueAt!).getTime() < now.getTime()).length,
+      overdue: tasks.filter((t) => isTaskOverdue(t, now)).length,
       upcoming: open.filter((t) => new Date(t.dueAt!).getTime() > endToday.getTime()).length,
       inbox: captures.length,
       notes: notes.filter((n) => !n.isArchived).length,

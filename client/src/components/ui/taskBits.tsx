@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarClock, Sparkles, Hash, Sunrise, Sun, Moon, CalendarPlus, CalendarX, CalendarDays, Clock } from 'lucide-react';
 import type { EisenhowerQuadrant, Task, TaskPriority } from '../../types';
 import { quadrantOf } from '../../lib/quadrants';
-import { addDays, formatDueShort, formatOverdueBy, startOfDay, toLocalInput } from '../../lib/date';
+import { addDays, formatDueShort, formatOverdueBy, isTaskDoneOnDay, isTaskOverdue, startOfDay, toDateKey, toLocalInput } from '../../lib/date';
 import { Menu, MenuItem, MenuLabel, MenuSep, type MenuTriggerProps } from './overlays';
 import { Button } from './primitives';
 
@@ -83,11 +83,19 @@ export const CategoryTag = ({ category, size }: { category?: string | null; size
     </span>
   ) : null;
 
-export const DueTag = ({ task, size, showOverdueBy }: { task: Pick<Task, 'dueAt' | 'status' | 'isDeadline'>; size?: 'sm'; showOverdueBy?: boolean }) => {
+export const DueTag = ({
+  task,
+  size,
+  showOverdueBy
+}: {
+  task: Pick<Task, 'dueAt' | 'status' | 'isDeadline' | 'recurrenceType' | 'recurrenceDays' | 'recurrenceCompletions'>;
+  size?: 'sm';
+  showOverdueBy?: boolean;
+}) => {
   if (!task.dueAt) return null;
-  const done = task.status === 'COMPLETED';
+  const done = isTaskDoneOnDay(task, toDateKey(new Date()));
   const due = new Date(task.dueAt);
-  const overdue = !done && due.getTime() < Date.now();
+  const overdue = isTaskOverdue(task);
   const isToday = startOfDay(due).getTime() === startOfDay(new Date()).getTime();
   const tone = overdue ? 'tag-coral' : isToday && !done ? 'tag-amber' : '';
   return (

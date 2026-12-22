@@ -4,7 +4,7 @@ import type { Note } from '../types';
 import { api } from '../lib/api';
 import { formatRelativeDate } from '../lib/date';
 import { stripMarkdown } from '../lib/markdown';
-import { getCustomTopics, getTopicMeta, groupNotesByTopic, resolveNoteTopic, SUPER_TOPICS } from '../lib/noteTopics';
+import { compareTopicsByView, getCustomTopics, getTopicMeta, groupNotesByTopic, resolveNoteTopic, SUPER_TOPICS } from '../lib/noteTopics';
 import { getClickStats, recordClick } from '../lib/clickTracker';
 import { Button, EmptyState, IconButton, Menu, MenuItem, MenuLabel, MenuSep, Segmented, Skeleton, useToast } from '../components/ui';
 import '../components/NoteEditor/Notes.css';
@@ -219,7 +219,10 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
     [source, q]
   );
 
-  const topicSummary = useMemo(() => groupNotesByTopic(searchFiltered), [searchFiltered]);
+  const topicSummary = useMemo(
+    () => groupNotesByTopic(searchFiltered, clickStats.countsByCategory, clickStats.lastViewedByCategory),
+    [searchFiltered, clickStats]
+  );
   const activeTopic = selectedTopic === 'ALL' || topicSummary.some((g) => g.topic === selectedTopic) ? selectedTopic : 'ALL';
 
   const visible = useMemo(
@@ -230,9 +233,23 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
   const showPinnedSection = tab === 'all' && activeTopic === 'ALL';
   const pinned = showPinnedSection ? visible.filter((n) => n.isPinned) : [];
   const rest = showPinnedSection ? visible.filter((n) => !n.isPinned) : visible;
-  const groupedRest = useMemo(() => groupNotesByTopic(rest), [rest]);
+  const groupedRest = useMemo(
+    () => groupNotesByTopic(rest, clickStats.countsByCategory, clickStats.lastViewedByCategory),
+    [rest, clickStats]
+  );
+  const orderedRest = useMemo(() => {
+    const counts = clickStats.countsByCategory;
+    const lastViewed = clickStats.lastViewedByCategory;
+    return [...rest].sort((a, b) => {
+      const byTopic = compareTopicsByView(resolveNoteTopic(a).topic, resolveNoteTopic(b).topic, counts, lastViewed);
+      if (byTopic !== 0) return byTopic;
+      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    });
+  }, [rest, clickStats]);
 
   const toggleGroup = (topic: string) => {
+    const opening = Boolean(collapsed[topic]);
+    if (opening) trackClick(topic);
     setCollapsed((prev) => ({ ...prev, [topic]: !prev[topic] }));
   };
 
@@ -542,7 +559,7 @@ export const NotesView = ({ notes, searchQuery, onOpen, onCreate, onUpdateNote, 
                     <span>{activeTopic !== 'ALL' ? `New in ${activeTopic}` : 'New note'}</span>
                   </button>
                 )}
-                {rest.map((n, i) => renderCard(n, i, true))}
+                {orderedRest.map((n, i) => renderCard(n, i, true))}
               </div>
             </>
           )}

@@ -181,6 +181,76 @@ export function isTaskDoneOnDay(
   return Array.isArray(task.recurrenceCompletions) && task.recurrenceCompletions.includes(dateKey);
 }
 
+type RecurrenceTask = {
+  status: string;
+  dueAt: string | null;
+  recurrenceType?: string;
+  recurrenceDays?: number[];
+  recurrenceCompletions?: string[];
+};
+
+export function isRecurringTask(task: { recurrenceType?: string }): boolean {
+  return !!task.recurrenceType && task.recurrenceType !== 'NONE';
+}
+
+/** Clock time of a repeating task on a calendar day, using the time from dueAt. */
+export function occurrenceOnDay(task: { dueAt: string | null }, day: Date): Date | null {
+  if (!task.dueAt) return null;
+  const due = new Date(task.dueAt);
+  if (isNaN(due.getTime())) return null;
+  const inst = startOfDay(day);
+  inst.setHours(due.getHours(), due.getMinutes(), due.getSeconds(), due.getMilliseconds());
+  return inst;
+}
+
+/** Most recent occurrence whose scheduled time is already in the past. */
+export function latestDueOccurrence(task: RecurrenceTask, now = new Date()): Date | null {
+  if (!task.dueAt || !isRecurringTask(task)) return null;
+  const start = startOfDay(new Date(task.dueAt));
+  if (isNaN(start.getTime())) return null;
+  let day = startOfDay(now);
+  for (let i = 0; i < 400 && day.getTime() >= start.getTime(); i++) {
+    if (taskOccursOnDay(task, day)) {
+      const inst = occurrenceOnDay(task, day);
+      if (inst && inst.getTime() <= now.getTime()) return inst;
+    }
+    day = addDays(day, -1);
+  }
+  return null;
+}
+
+/**
+ * A one-off task is overdue when its due time has passed.
+ * A repeating task is overdue when its latest due occurrence is still open.
+ * Completing today clears it, including when today's time has not arrived yet.
+ */
+export function isTaskOverdue(task: RecurrenceTask, now = new Date()): boolean {
+  if (task.status === 'COMPLETED' || task.status === 'ARCHIVED') return false;
+  if (!task.dueAt) return false;
+  const due = new Date(task.dueAt);
+  if (isNaN(due.getTime())) return false;
+  if (!isRecurringTask(task)) return due.getTime() < now.getTime();
+
+  const todayKey = toDateKey(now);
+  if (taskOccursOnDay(task, now) && isTaskDoneOnDay(task, todayKey)) return false;
+
+  const latest = latestDueOccurrence(task, now);
+  if (!latest) return false;
+  return !isTaskDoneOnDay(task, toDateKey(latest));
+}
+
+/**
+ * Day a list checkbox represents. Repeating tasks that fall today use today,
+ * so All Tasks and Overdue mark the same day the planner does.
+ */
+export function listCompletionKey(task: RecurrenceTask, now = new Date()): string {
+  const todayKey = toDateKey(now);
+  if (!isRecurringTask(task)) return todayKey;
+  if (taskOccursOnDay(task, now)) return todayKey;
+  const latest = latestDueOccurrence(task, now);
+  return latest ? toDateKey(latest) : todayKey;
+}
+
 export function formatRecurrenceLabel(recurrenceType?: string, recurrenceDays?: number[]): string | null {
   if (!recurrenceType || recurrenceType === 'NONE') return null;
   if (recurrenceType === 'DAILY') return 'Daily';

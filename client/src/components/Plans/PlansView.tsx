@@ -3,7 +3,7 @@ import { Plus, Trash2, GraduationCap, Ellipsis, ArrowUpRight, BookOpenCheck, Spa
 import type { NewPlanItem, Plan, PlanSummary } from '../../types';
 import { api } from '../../lib/api';
 import { nextItem, planStatus, type PlanStatus } from '../../lib/plans';
-import { getClickStats, recordClick } from '../../lib/clickTracker';
+import { getClickStats, recordClick, viewScore } from '../../lib/clickTracker';
 import { Button, EmptyState, IconButton, Menu, MenuItem, ProgressRing, SearchField, Segmented, Skeleton, useConfirm } from '../ui';
 import { NewPlanDialog } from './NewPlanDialog';
 import './Plans.css';
@@ -16,7 +16,7 @@ interface Props {
 }
 
 type StatusFilter = 'all' | PlanStatus;
-type SortBy = 'recent' | 'numeric' | 'alpha' | 'progress' | 'remaining';
+type SortBy = 'viewed' | 'recent' | 'numeric' | 'alpha' | 'progress' | 'remaining';
 
 const MAX_DOTS = 42;
 
@@ -25,7 +25,7 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
   const [showForm, setShowForm] = useState(false);
   const [details, setDetails] = useState<Record<string, Plan>>({});
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortBy, setSortBy] = useState<SortBy>('recent');
+  const [sortBy, setSortBy] = useState<SortBy>('viewed');
   const [query, setQuery] = useState('');
   const [clickStats, setClickStats] = useState(() => getClickStats('studyplan'));
 
@@ -84,6 +84,11 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
       return true;
     });
     return [...filtered].sort((a, b) => {
+      if (sortBy === 'viewed') {
+        const sa = viewScore(clickStats, a.title, a.id);
+        const sb = viewScore(clickStats, b.title, b.id);
+        return sb.clicks - sa.clicks || sb.lastTs - sa.lastTs || Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt);
+      }
       if (sortBy === 'numeric') {
         return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) || Date.parse(a.createdAt) - Date.parse(b.createdAt);
       }
@@ -98,7 +103,7 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
       }
       return Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt);
     });
-  }, [plans, statusFilter, sortBy, query]);
+  }, [plans, statusFilter, sortBy, query, clickStats]);
 
   return (
     <div className="view-enter">
@@ -178,6 +183,7 @@ export const PlansView = ({ plans, onCreate, onDelete, onOpen }: Props) => {
             <div className="toolbar-right">
               <SearchField value={query} onChange={setQuery} placeholder="Filter topics…" className="plans-search" />
               <select className="select input-sm plans-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)} aria-label="Sort topics">
+                <option value="viewed">Most viewed</option>
                 <option value="recent">Recently updated</option>
                 <option value="numeric">1, 2, 3…</option>
                 <option value="alpha">A – Z</option>

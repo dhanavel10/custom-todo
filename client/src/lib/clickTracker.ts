@@ -15,7 +15,14 @@ export interface FavCategoryStat {
 export interface ClickStats {
   totalClicks: number;
   favCategory: FavCategoryStat | null;
+  /** Lowercased category name → clicks in the last 7 days. */
   countsByCategory: Record<string, number>;
+  /** Lowercased category name → timestamp of the latest click. */
+  lastViewedByCategory: Record<string, number>;
+  /** Item id → clicks in the last 7 days. */
+  countsByItem: Record<string, number>;
+  /** Item id → timestamp of the latest click. */
+  lastViewedByItem: Record<string, number>;
 }
 
 const STORAGE_PREFIX = 'pi.clicks.v1.';
@@ -77,11 +84,20 @@ export function getClickStats(scope: ClickScope, now = Date.now()): ClickStats {
   }
 
   const countsByCategory: Record<string, number> = {};
+  const lastViewedByCategory: Record<string, number> = {};
+  const countsByItem: Record<string, number> = {};
+  const lastViewedByItem: Record<string, number> = {};
   let favCategory: FavCategoryStat | null = null;
   let bestLastTs = -1;
 
   for (const entry of buckets.values()) {
-    countsByCategory[entry.name] = (countsByCategory[entry.name] ?? 0) + entry.clicks;
+    const catKey = entry.name.toLowerCase();
+    countsByCategory[catKey] = (countsByCategory[catKey] ?? 0) + entry.clicks;
+    lastViewedByCategory[catKey] = Math.max(lastViewedByCategory[catKey] ?? 0, entry.lastTs);
+    if (entry.itemId) {
+      countsByItem[entry.itemId] = entry.clicks;
+      lastViewedByItem[entry.itemId] = entry.lastTs;
+    }
     if (
       !favCategory ||
       entry.clicks > favCategory.clicks ||
@@ -95,6 +111,18 @@ export function getClickStats(scope: ClickScope, now = Date.now()): ClickStats {
   return {
     totalClicks: events.length,
     favCategory,
-    countsByCategory
+    countsByCategory,
+    lastViewedByCategory,
+    countsByItem,
+    lastViewedByItem
   };
+}
+
+/** Clicks and latest view for a category, or for a specific item when an id is given. */
+export function viewScore(stats: ClickStats, name: string, itemId?: string): { clicks: number; lastTs: number } {
+  if (itemId) {
+    return { clicks: stats.countsByItem[itemId] ?? 0, lastTs: stats.lastViewedByItem[itemId] ?? 0 };
+  }
+  const key = name.trim().toLowerCase();
+  return { clicks: stats.countsByCategory[key] ?? 0, lastTs: stats.lastViewedByCategory[key] ?? 0 };
 }

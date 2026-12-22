@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { Task } from '../types';
-import { addDays, formatOverdueBy, startOfDay } from '../lib/date';
+import { addDays, formatOverdueBy, isTaskOverdue, startOfDay } from '../lib/date';
 import { EmptyState } from '../components/ui';
 import { TaskItem } from '../components/TaskItem/TaskItem';
 import { byDue, type TaskActions } from './types';
@@ -21,7 +21,7 @@ interface Bucket {
 export const OverdueView = ({ tasks, searchQuery, ...actions }: Props) => {
   const now = Date.now();
   const overdue = useMemo(
-    () => tasks.filter((t) => t.status !== 'ARCHIVED' && t.status !== 'COMPLETED' && t.dueAt && new Date(t.dueAt).getTime() < now).sort(byDue),
+    () => tasks.filter((t) => isTaskOverdue(t, new Date(now))).sort(byDue),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tasks]
   );

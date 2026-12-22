@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '../db.js';
 import { authenticate } from '../auth.js';
 import { analyzeTaskWithAI, getOllamaStatus } from '../ollamaService.js';
+import { isTaskOverdue, localDateKey } from '../recurrence.js';
 
 const router = express.Router();
 router.use(authenticate);
@@ -111,7 +112,8 @@ router.get('/overdue', async (req, res, next) => {
       ORDER BY due_at ASC
     `).all(req.user.id, now);
 
-    res.json(tasks.map(formatTask));
+    // Repeating tasks stay open, so a daily task done today must drop off this list.
+    res.json(tasks.map(formatTask).filter((t) => isTaskOverdue(t)));
   } catch (err) {
     next(err);
   }
@@ -521,7 +523,7 @@ router.post('/:id/complete', async (req, res, next) => {
     if (recurrenceType !== 'NONE') {
       const requestedDate = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date)
         ? req.body.date
-        : now.slice(0, 10);
+        : localDateKey(new Date());
       const completions = parseJsonArray(existing.recurrence_completions);
       const idx = completions.indexOf(requestedDate);
       if (idx >= 0) {

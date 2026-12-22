@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlarmClock, ArrowRight, CalendarClock, CheckCheck, Coffee, Flame, Plus, ChevronDown } from 'lucide-react';
 import type { Capture, Task, User } from '../types';
-import { formatTime, greeting, isSameDay, toLocalInput } from '../lib/date';
+import { formatTime, greeting, isSameDay, isTaskDoneOnDay, toDateKey, toLocalInput } from '../lib/date';
 import { quadrantOf } from '../lib/quadrants';
 import { Button, EmptyState, ProgressRing } from '../components/ui';
 import { TaskItem } from '../components/TaskItem/TaskItem';
@@ -43,9 +43,10 @@ export const TodayView = (props: Props) => {
   const [saving, setSaving] = useState(false);
   const [showDone, setShowDone] = useState(false);
 
+  const todayKey = toDateKey(now);
   const today = useMemo(() => tasks.filter((t) => t.status !== 'ARCHIVED' && t.dueAt && isSameDay(new Date(t.dueAt), now)), [tasks, now]);
-  const done = today.filter((t) => t.status === 'COMPLETED');
-  const open = today.filter((t) => t.status !== 'COMPLETED').sort(byImportance);
+  const done = today.filter((t) => isTaskDoneOnDay(t, todayKey));
+  const open = today.filter((t) => !isTaskDoneOnDay(t, todayKey)).sort(byImportance);
   const schedule = [...today].sort(byDue);
   const pct = today.length ? Math.round((done.length / today.length) * 100) : 0;
   const firstName = (user?.displayName || '').split(' ')[0];
@@ -199,7 +200,7 @@ export const TodayView = (props: Props) => {
                       </div>
                     )}
                     <div
-                      className={`agenda-item ${t.status === 'COMPLETED' ? 'is-done' : ''} ${due < now ? 'is-past' : ''}`}
+                      className={`agenda-item ${isTaskDoneOnDay(t, todayKey) ? 'is-done' : ''} ${due < now && !isTaskDoneOnDay(t, todayKey) ? 'is-past' : ''}`}
                       style={{ ['--q-c' as string]: q?.color ?? 'var(--text-3)', animationDelay: `${i * 30}ms` }}
                       onClick={() => props.onEdit(t)}
                     >

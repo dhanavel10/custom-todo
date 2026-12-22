@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, Maximize2, Pencil, Trash2, Ellipsis, Sparkles, Hash, ChevronDown, ArrowRightLeft, Check, SearchX } from 'lucide-react';
 import type { Task, EisenhowerQuadrant, AIStatus } from '../../types';
 import { QUADRANTS, QUADRANT_BY_KEY, type QuadrantMeta } from '../../lib/quadrants';
+import { isTaskDoneOnDay, listCompletionKey } from '../../lib/date';
 import { AITag, Button, CategoryTag, Dialog, DueTag, IconButton, Menu, MenuItem, MenuLabel, MenuSep, SearchField, Segmented, Spinner, Switch, TaskCheck } from '../ui';
 import './EisenhowerMatrix.css';
 
@@ -38,7 +39,7 @@ interface CardProps {
 const MatrixCard = ({ task, busy, dragging, onDragStart, onDragEnd, onToggleComplete, onEdit, onDelete, onMove, onReanalyze }: CardProps) => {
   const [showWhy, setShowWhy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const done = task.status === 'COMPLETED';
+  const done = isTaskDoneOnDay(task, listCompletionKey(task));
   const current = quadrantOfTask(task);
 
   return (

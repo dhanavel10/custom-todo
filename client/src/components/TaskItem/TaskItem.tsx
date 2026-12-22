@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, Pencil, Trash2, AlarmClock, CalendarClock, AlignLeft, Ellipsis, Sparkles } from 'lucide-react';
 import type { Task } from '../../types';
+import { formatRecurrenceLabel, isTaskDoneOnDay, isTaskOverdue, listCompletionKey } from '../../lib/date';
 import { AITag, Button, CategoryTag, DueTag, IconButton, Menu, MenuItem, MenuSep, PriorityBars, QuadrantTag, RescheduleMenu, TaskCheck } from '../ui';
 
 interface TaskItemProps {
@@ -34,10 +35,12 @@ export const TaskItem = ({
   density = 'comfortable',
   prominentReschedule
 }: TaskItemProps) => {
-  const isCompleted = task.status === 'COMPLETED';
+  const completionKey = listCompletionKey(task);
+  const isCompleted = isTaskDoneOnDay(task, completionKey);
+  const recLabel = formatRecurrenceLabel(task.recurrenceType, task.recurrenceDays);
   const [showWhy, setShowWhy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const overdue = !isCompleted && !!task.dueAt && new Date(task.dueAt).getTime() < Date.now();
+  const overdue = isTaskOverdue(task);
 
   return (
     <div
@@ -62,6 +65,11 @@ export const TaskItem = ({
         </div>
         <div className="task-row-meta">
           {!hideQuadrant && <QuadrantTag quadrant={task.eisenhowerQuadrant} size="sm" />}
+          {recLabel && (
+            <span className="tag tag-outline tag-sm" title="Repeats">
+              {recLabel}
+            </span>
+          )}
           <DueTag task={task} size="sm" showOverdueBy={emphasizeOverdue} />
           <CategoryTag category={task.category} size="sm" />
           {task.priority && !task.eisenhowerQuadrant && <PriorityBars priority={task.priority} />}

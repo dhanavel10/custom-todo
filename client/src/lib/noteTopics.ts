@@ -167,11 +167,48 @@ export interface NoteTopicGroup {
   notes: Note[];
 }
 
+const builtInOrder = new Map(SUPER_TOPICS.map((t, idx) => [t.name, idx]));
+
+/** Stable fallback: built-in topics, then custom names, with General Ideas last. */
+export function compareTopicNames(a: string, b: string): number {
+  if (a === GENERAL_TOPIC) return 1;
+  if (b === GENERAL_TOPIC) return -1;
+  const ia = builtInOrder.get(a);
+  const ib = builtInOrder.get(b);
+  if (ia !== undefined && ib !== undefined) return ia - ib;
+  if (ia !== undefined) return -1;
+  if (ib !== undefined) return 1;
+  return a.localeCompare(b);
+}
+
 /**
- * Groups notes into Super Topic buckets ordered by built-in topics first,
- * then custom topics alphabetically, with General Ideas last.
+ * Most-viewed category first. Equal counts use the latest view, then the default topic order.
+ * Count keys are lowercased category names.
  */
-export function groupNotesByTopic(notes: Note[]): NoteTopicGroup[] {
+export function compareTopicsByView(
+  a: string,
+  b: string,
+  counts?: Record<string, number>,
+  lastViewed?: Record<string, number>
+): number {
+  const clicks = (name: string) => counts?.[name.toLowerCase()] ?? 0;
+  const seen = (name: string) => lastViewed?.[name.toLowerCase()] ?? 0;
+  const byClicks = clicks(b) - clicks(a);
+  if (byClicks !== 0) return byClicks;
+  const byRecent = seen(b) - seen(a);
+  if (byRecent !== 0) return byRecent;
+  return compareTopicNames(a, b);
+}
+
+/**
+ * Groups notes into category buckets. Categories the user opens most often come first.
+ * With no view history, built-in topics lead, then custom names, with General Ideas last.
+ */
+export function groupNotesByTopic(
+  notes: Note[],
+  viewCounts?: Record<string, number>,
+  lastViewed?: Record<string, number>
+): NoteTopicGroup[] {
   const buckets = new Map<string, Note[]>();
 
   for (const note of notes) {
@@ -181,18 +218,7 @@ export function groupNotesByTopic(notes: Note[]): NoteTopicGroup[] {
     else buckets.set(topic, [note]);
   }
 
-  const builtInOrder = new Map(SUPER_TOPICS.map((t, idx) => [t.name, idx]));
-
-  const entries = Array.from(buckets.entries()).sort(([a], [b]) => {
-    if (a === GENERAL_TOPIC) return 1;
-    if (b === GENERAL_TOPIC) return -1;
-    const ia = builtInOrder.get(a);
-    const ib = builtInOrder.get(b);
-    if (ia !== undefined && ib !== undefined) return ia - ib;
-    if (ia !== undefined) return -1;
-    if (ib !== undefined) return 1;
-    return a.localeCompare(b);
-  });
+  const entries = Array.from(buckets.entries()).sort(([a], [b]) => compareTopicsByView(a, b, viewCounts, lastViewed));
 
   return entries.map(([topic, groupNotes]) => ({
     topic,
